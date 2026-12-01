@@ -31,13 +31,11 @@ export function HomePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-bark">Welcome back, {person?.name}</h1>
-        <p className="text-sm text-bark/70">
-          {loading
-            ? 'Loading your classes…'
-            : classes.length === 0
-            ? 'You are not in any classes yet. Join one with a code below.'
-            : `Your ${classes.length === 1 ? 'class' : 'classes'}. Every class has its own bear.`}
-        </p>
+        {(loading || classes.length === 0) && (
+          <p className="text-sm text-bark/70">
+            {loading ? 'Loading your classes…' : 'You are not in any classes yet. Join one with a code below.'}
+          </p>
+        )}
       </div>
 
       <ul className="grid gap-4 sm:grid-cols-2">
