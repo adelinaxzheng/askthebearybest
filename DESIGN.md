@@ -36,6 +36,7 @@ The board can be filtered by type.
 | Someone upvotes your answer | +1 fish (downvote: −1) |
 | Owl scores your answer 0–5 | +score fish (changes apply as the difference) |
 
+- Voting is one step at a time: ▲ adds 1 to the score and ▼ subtracts 1, and each person's own vote stays between −1 and +1. The score grows as more people vote.
 - No self-voting. A question starts with one upvote (the asker's own), which earns nothing.
 - Totals never go below 0.
 - **Bonus events** (e.g. "Finals eve: 2× fish") multiply anything earned while the event is active. A vote counts at the time it was cast, not when the post was written.
@@ -48,7 +49,7 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 ## Screens
 
 1. **Sign in / join class**: email login plus a class join code.
-2. **Home** *(planned)*: all my classes, each showing my bear and weight there, plus "Join a class".
+2. **Home**: all my classes (even if just one), each showing my bear and weight there, plus "Join a class" with a code.
 3. **Board**: all thread types, filterable, sorted by new or top, pinned first, with a "New post" button.
 4. **Thread page**: answers (questions) or comments (posts), voting, owl score badges, owl delete/pin.
 5. **Profile**: the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
@@ -73,4 +74,4 @@ Gemini grading, inactivity decay, rich text/LaTeX, owl progression, class zoo an
 4. Profile page with bear tiers
 5. Owl tools: base score, moderation, events
 6. Polish, seed data, demo
-7. Home screen and multi-class support
+7. Home screen and multi-class support (demo version done)

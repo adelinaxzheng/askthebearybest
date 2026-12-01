@@ -46,7 +46,7 @@ supabase/seed.sql        # demo class, users, posts
 
 A user can be in many courses and has **one bear per course**, each with its own weight, tier, fish/berry totals and name. Everything that scores is keyed by `(user_id, course_id)`: the ledger (`fish_events.course_id`), `bear_stats`, `enrollments` (role and `bear_name`), and per-course `course_settings`/`events`. Never compute or display weight across courses. A user may be a student in one class and an owl in another, so role always comes from `enrollments`, never from `profiles`.
 
-Planned UI: a **home screen** at `/` listing the user's classes (course name, their bear thumbnail and weight in that class, a badge if they are an owl there, and a "Join a class" button for the join code). Selecting a class opens `/c/:courseId`. Profiles are per class (`/c/:courseId/u/:userId` shows that class's bear). The demo UI currently has a single hardcoded class and a global `bearName`/`role` on `User` in `src/lib/types.ts`; split these per course when building the home screen.
+**Built (demo):** the home screen at `/` lists every class the viewer is in, even if just one (course name, their bear and weight in that class, unanswered-question count, an owl marker where they're an owl), plus a "Join a class" form (code + bear name; owl codes make you an owl). Selecting a class opens `/c/:courseId`; you can only open classes you're in. Profiles are per class (`/c/:courseId/u/:userId`). In the demo, `World = { people, courses, classes: Record<courseId, State> }` (`src/lib/types.ts`); each class `State` has its own roster (`User` = membership with per-class `role` and `bearName`), posts, votes, events, ledger and settings, so `lib/rules.ts` and `lib/selectors.ts` work on one class at a time. `src/store/WorldProvider.tsx` holds everything and the viewer ("Viewing as" switcher stands in for auth); `src/store/CourseProvider.tsx` scopes `useStore()` to one class and the viewer's membership in it.
 
 ## Domain rules (authoritative)
 
@@ -79,7 +79,7 @@ Constants live in `course_settings` (per course), with these defaults:
 - Deleting a post (owl) reverses nothing automatically in the prototype; just soft-delete (`deleted_at`) and hide it. Note this as a known simplification.
 
 **Voting**
-- One vote per (post, voter), value +1 or −1; changing or removing a vote writes a compensating ledger row.
+- One vote per (post, voter). A voter's own vote is −1, 0 or +1 and changes **one step at a time**: ▲ always adds 1 to the score and ▼ always subtracts 1, so nobody can contribute more than +1 or less than −1, and +1 → −1 takes two clicks (▲ is disabled once you've upvoted; ▼ undoes it). Score is the sum over all voters, so it grows with the number of different voters. In the DB `votes.value` is ±1 and row absence is 0; make the only write path an RPC like `vote_step(post_id, direction)` that rejects any move that isn't exactly one step, and revoke direct writes to `votes`. Each change writes a compensating ledger row.
 - No voting on your own post, and none on announcements (enforced by RLS/check). A question's author vote is **not** stored; the UI displays question score as `1 + sum(votes)` to represent the implicit self-upvote (other kinds show `sum(votes)`).
 - Votes on `post`/`comment` are stored (for sorting) but write **no** ledger rows; only `question`/`answer` votes earn food.
 - Owls may vote like students.
@@ -209,7 +209,7 @@ create index on fish_events (course_id, user_id);
 
 ## UI notes
 
-- Routes: `/login`, `/` (home: my classes), `/join`, `/c/:courseId` (board), `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
+- Routes: `/login`, `/` (home: my classes + join form), `/c/:courseId` (board), `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
 - Board: filter tabs (All / Questions / Posts / Announcements); sort by newest or top score; pinned first. "New post" composer has a type picker (Announcement only shown to owls) and an anonymous checkbox (hidden for announcements). Announcements get a highlighted card without vote buttons.
 - Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons); general posts list comments; announcements have no replies. Vote arrows disabled on own posts; owls get pin and delete.
 - Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
@@ -228,7 +228,7 @@ Gemini grading, inactivity decay and scheduled jobs, rich text/LaTeX, owl progre
 
 ## Current status
 
-Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): `src/lib/rules.ts` implements the earning rules as pure functions (mirrors the future DB triggers, unit-tested), `src/store/StoreProvider.tsx` is the swappable data layer, and a "Viewing as" switcher in the header stands in for auth. Login/join, Supabase migrations and the TanStack Query data layer are still to do (milestone 2 onward).
+Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): three demo classes, post types, one-step voting and the home screen. `src/lib/rules.ts` implements the earning rules as pure functions (mirrors the future DB triggers, unit-tested), `src/store/StoreProvider.tsx` is the swappable data layer, and a "Viewing as" switcher in the header stands in for auth. Login/join, Supabase migrations and the TanStack Query data layer are still to do (milestone 2 onward).
 
 ## Milestones
 
@@ -238,7 +238,7 @@ Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): `src/
 4. Ledger triggers, `bear_stats`, profile page with tiers
 5. Owl tools: score, pin/delete, events and banner
 6. Seed data, tests, README with Supabase setup steps
-7. Home screen with all my classes, one bear per class, join-another-class flow
+7. Home screen with all my classes, one bear per class, join-another-class flow (demo version done; backs onto Supabase `enrollments` later)
 
 ## Working agreements
 

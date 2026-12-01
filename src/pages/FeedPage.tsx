@@ -4,7 +4,6 @@ import { BearCard } from '../components/BearCard'
 import { VoteButtons } from '../components/VoteButtons'
 import { timeAgo } from '../lib/format'
 import { KIND_BADGE, KIND_LABEL, REWARD_HINT } from '../lib/postKinds'
-import { COURSE_ID } from '../lib/seed'
 import { authorLabel, postScore, repliesFor } from '../lib/selectors'
 import type { TopLevelKind } from '../lib/types'
 import { useStore } from '../store/useStore'
@@ -18,7 +17,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 ]
 
 export function FeedPage() {
-  const { state, me, post } = useStore()
+  const { state, me, post, base } = useStore()
   const [sort, setSort] = useState<'new' | 'top'>('new')
   const [filter, setFilter] = useState<Filter>('all')
   const [composing, setComposing] = useState(false)
@@ -165,7 +164,7 @@ export function FeedPage() {
               >
                 {!announcement && <VoteButtons post={t} />}
                 <div className="min-w-0 flex-1">
-                  <Link to={`/c/${COURSE_ID}/p/${t.id}`} className="block">
+                  <Link to={`${base}/p/${t.id}`} className="block">
                     <span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-bold uppercase ${KIND_BADGE[t.kind]}`}>
                       {KIND_LABEL[t.kind]}
                     </span>

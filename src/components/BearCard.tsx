@@ -1,14 +1,13 @@
 import { Link } from 'react-router-dom'
 import { TIER_NAMES } from '../lib/bear'
 import { fmt } from '../lib/format'
-import { COURSE_ID } from '../lib/seed'
 import { userById, userStats } from '../lib/selectors'
 import { useStore } from '../store/useStore'
 import { BearImage } from './BearImage'
 import { BerryIcon, FishIcon, OwlBadge } from './icons'
 
 export function BearCard({ userId, big = false }: { userId: string; big?: boolean }) {
-  const { state, me } = useStore()
+  const { state, me, base } = useStore()
   const user = userById(state, userId)
   if (!user) return <p>User not found.</p>
   const stats = userStats(state, userId, me)
@@ -31,7 +30,7 @@ export function BearCard({ userId, big = false }: { userId: string; big?: boolea
             <BearImage tier={stats.tier} size={big ? 220 : 150} />
           </div>
           <div className="mt-3 text-center">
-            <Link to={`/c/${COURSE_ID}/u/${user.id}`} className="text-lg font-extrabold text-bark hover:underline">
+            <Link to={`${base}/u/${user.id}`} className="text-lg font-extrabold text-bark hover:underline">
               {user.bearName}
             </Link>
             <p className="text-sm text-bark/70">

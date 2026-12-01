@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom'
 import { FishIcon } from '../components/icons'
 import { VoteButtons } from '../components/VoteButtons'
 import { timeAgo } from '../lib/format'
-import { COURSE_ID } from '../lib/seed'
 import { KIND_BADGE, KIND_LABEL } from '../lib/postKinds'
 import { authorLabel, postScore, repliesFor, userById } from '../lib/selectors'
 import type { Post } from '../lib/types'
@@ -56,7 +55,7 @@ function ModTools({ post, pinnable }: { post: Post; pinnable: boolean }) {
 
 export function PostPage() {
   const { postId } = useParams()
-  const { state, me, reply } = useStore()
+  const { state, me, base, reply } = useStore()
   const [body, setBody] = useState('')
   const [anon, setAnon] = useState(false)
 
@@ -64,7 +63,7 @@ export function PostPage() {
   if (!q) {
     return (
       <p>
-        Post not found. <Link className="underline" to={`/c/${COURSE_ID}`}>Back to board</Link>
+        Post not found. <Link className="underline" to={base}>Back to board</Link>
       </p>
     )
   }
@@ -84,7 +83,7 @@ export function PostPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link to={`/c/${COURSE_ID}`} className="text-sm font-semibold text-river hover:underline">← Back to board</Link>
+      <Link to={base} className="text-sm font-semibold text-river hover:underline">← Back to board</Link>
       <article className={`mt-3 flex gap-3 rounded-2xl border p-5 shadow-sm ${q.kind === 'announcement' ? 'border-honey bg-honey/10' : 'border-sand bg-white'}`}>
         {q.kind !== 'announcement' && <VoteButtons post={q} />}
         <div className="min-w-0 flex-1">

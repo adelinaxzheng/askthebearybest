@@ -2,6 +2,7 @@ export type Role = 'student' | 'owl'
 export type Currency = 'fish' | 'berry'
 export type LedgerSource = 'post_question' | 'post_answer' | 'vote' | 'owl_score' | 'seed'
 
+/** A person's membership in ONE class: role and bear are per class. */
 export interface User {
   id: string
   name: string
@@ -65,6 +66,7 @@ export interface Settings {
   bearTierThresholdsLbs: number[]
 }
 
+/** All data for a single class. Users here are that class's roster. */
 export interface State {
   users: User[]
   posts: Post[]
@@ -73,4 +75,24 @@ export interface State {
   ledger: LedgerEntry[]
   settings: Settings
   nextId: number
+}
+
+/** A login identity, independent of any class. */
+export interface Person {
+  id: string
+  name: string
+}
+
+export interface Course {
+  id: string
+  name: string
+  joinCode: string
+  owlJoinCode: string
+}
+
+/** Everything: one State per class, keyed by course id. A person has one bear per class they are in. */
+export interface World {
+  people: Person[]
+  courses: Course[]
+  classes: Record<string, State>
 }

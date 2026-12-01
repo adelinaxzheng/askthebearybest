@@ -1,27 +1,29 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { Layout } from './components/Layout'
-import { COURSE_ID } from './lib/seed'
+import { CourseLayout, RootLayout } from './components/Layout'
 import { FeedPage } from './pages/FeedPage'
+import { HomePage } from './pages/HomePage'
 import { OwlPage } from './pages/OwlPage'
 import { PostPage } from './pages/PostPage'
 import { ProfilePage } from './pages/ProfilePage'
-import { StoreProvider } from './store/StoreProvider'
+import { WorldProvider } from './store/WorldProvider'
 
 export default function App() {
   return (
-    <StoreProvider>
+    <WorldProvider>
       <BrowserRouter>
         <Routes>
-          <Route element={<Layout />}>
-            <Route path="/" element={<Navigate to={`/c/${COURSE_ID}`} replace />} />
-            <Route path="/c/:courseId" element={<FeedPage />} />
-            <Route path="/c/:courseId/p/:postId" element={<PostPage />} />
-            <Route path="/c/:courseId/u/:userId" element={<ProfilePage />} />
-            <Route path="/c/:courseId/owl" element={<OwlPage />} />
-            <Route path="*" element={<Navigate to={`/c/${COURSE_ID}`} replace />} />
+          <Route element={<RootLayout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/c/:courseId" element={<CourseLayout />}>
+              <Route index element={<FeedPage />} />
+              <Route path="p/:postId" element={<PostPage />} />
+              <Route path="u/:userId" element={<ProfilePage />} />
+              <Route path="owl" element={<OwlPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>
-    </StoreProvider>
+    </WorldProvider>
   )
 }

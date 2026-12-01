@@ -1,10 +1,14 @@
 import { createContext } from 'react'
-import type { State, TopLevelKind, User } from '../lib/types'
+import type { Course, State, TopLevelKind, User } from '../lib/types'
 
+/** Store scoped to ONE class (`state` is that class's data, `me` is my membership in it). */
 export interface Store {
+  courseId: string
+  course: Course
+  /** Route prefix for this class, e.g. /c/algo */
+  base: string
   state: State
   me: User
-  setCurrentUser: (id: string) => void
   post: (kind: TopLevelKind, title: string, body: string, anonymous: boolean) => void
   reply: (parentId: string, body: string, anonymous: boolean) => void
   vote: (postId: string, value: 1 | -1 | 0) => void

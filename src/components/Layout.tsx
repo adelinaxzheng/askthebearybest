@@ -1,58 +1,87 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
 import { fmt, timeLeft } from '../lib/format'
-import { COURSE_ID, COURSE_NAME } from '../lib/seed'
+import { CourseProvider } from '../store/CourseProvider'
 import { useStore } from '../store/useStore'
+import { useWorld } from '../store/useWorld'
 import { OwlBadge } from './icons'
 
-const base = `/c/${COURSE_ID}`
+/** App-wide chrome: brand, "My classes", and the demo account switcher. */
+export function RootLayout() {
+  const { world, person, setPerson } = useWorld()
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-sand bg-white/70 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <Link to="/" className="text-lg font-extrabold tracking-tight text-bark">
+            Fat Bear Ed Stem
+          </Link>
+          <label className="ml-auto flex items-center gap-2 text-xs text-bark/70">
+            Viewing as
+            <select
+              value={person.id}
+              onChange={(e) => setPerson(e.target.value)}
+              className="rounded-md border border-sand bg-white px-2 py-1 text-sm text-bark-dark"
+            >
+              {world.people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl px-4 py-6">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
 
-export function Layout() {
-  const { state, me, setCurrentUser } = useStore()
+/** Guards /c/:courseId: you only see classes you're in. */
+export function CourseLayout() {
+  const { courseId = '' } = useParams()
+  const { world, person } = useWorld()
+  const inClass = world.classes[courseId]?.users.some((u) => u.id === person.id)
+  if (!inClass) return <Navigate to="/" replace />
+  return (
+    <CourseProvider courseId={courseId}>
+      <CourseShell />
+    </CourseProvider>
+  )
+}
+
+function CourseShell() {
+  const { state, me, course, base } = useStore()
   const now = Date.now()
   const active = state.events.filter((e) => e.startsAt <= now && now < e.endsAt)
   const link = ({ isActive }: { isActive: boolean }) =>
     `rounded-full px-3 py-1 text-sm font-semibold ${isActive ? 'bg-bark text-cream' : 'text-bark hover:bg-sand'}`
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-sand bg-white/70 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <Link to={base} className="text-lg font-extrabold tracking-tight text-bark">
-            Fat Bear Ed Stem
-          </Link>
-          <span className="hidden text-sm text-bark/70 sm:inline">{COURSE_NAME}</span>
-          <nav className="flex gap-1">
-            <NavLink to={base} end className={link}>Board</NavLink>
-            <NavLink to={`${base}/u/${me.id}`} className={link}>My profile</NavLink>
-            {me.role === 'owl' && <NavLink to={`${base}/owl`} className={link}>Owl panel</NavLink>}
-          </nav>
-          <label className="ml-auto flex items-center gap-2 text-xs text-bark/70">
-            Viewing as
-            <select
-              value={me.id}
-              onChange={(e) => setCurrentUser(e.target.value)}
-              className="rounded-md border border-sand bg-white px-2 py-1 text-sm text-bark-dark"
-            >
-              {state.users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}{u.role === 'owl' ? ' (owl)' : ''}
-                </option>
-              ))}
-            </select>
-            {me.role === 'owl' && <OwlBadge className="h-5 w-5 text-bark" />}
-          </label>
-        </div>
-      </header>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link to="/" className="text-sm font-semibold text-river hover:underline">
+          ← My classes
+        </Link>
+        <span className="font-bold text-bark">{course.name}</span>
+        {me.role === 'owl' && (
+          <span className="flex items-center gap-1 rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-bark">
+            <OwlBadge className="h-4 w-4" /> Owl
+          </span>
+        )}
+        <nav className="ml-auto flex gap-1">
+          <NavLink to={base} end className={link}>Board</NavLink>
+          <NavLink to={`${base}/u/${me.id}`} className={link}>My profile</NavLink>
+          {me.role === 'owl' && <NavLink to={`${base}/owl`} className={link}>Owl panel</NavLink>}
+        </nav>
+      </div>
       {active.map((e) => (
-        <div key={e.id} className="bg-honey text-center text-sm font-bold text-bark-dark">
-          <div className="mx-auto max-w-5xl px-4 py-1.5">
-            {e.name}: {fmt(e.multiplier)}x fish and berries for the next {timeLeft(e.endsAt, now)}
-          </div>
+        <div key={e.id} className="rounded-xl bg-honey px-4 py-1.5 text-center text-sm font-bold text-bark-dark">
+          {e.name}: {fmt(e.multiplier)}x fish and berries for the next {timeLeft(e.endsAt, now)}
         </div>
       ))}
-      <main className="mx-auto max-w-5xl px-4 py-6">
-        <Outlet />
-      </main>
+      <Outlet />
     </div>
   )
 }

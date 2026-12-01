@@ -1,15 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
 import { fmt, timeLeft } from '../lib/format'
-import { COURSE_ID } from '../lib/seed'
 import { useStore } from '../store/useStore'
 
 export function OwlPage() {
-  const { state, me, addEvent, removeEvent } = useStore()
+  const { state, me, base, addEvent, removeEvent } = useStore()
   const [name, setName] = useState('')
   const [mult, setMult] = useState(2)
   const [hours, setHours] = useState(24)
-  if (me.role !== 'owl') return <Navigate to={`/c/${COURSE_ID}`} replace />
+  if (me.role !== 'owl') return <Navigate to={base} replace />
 
   const now = Date.now()
   const events = state.events.filter((e) => e.endsAt > now)

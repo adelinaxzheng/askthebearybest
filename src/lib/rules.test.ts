@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, activeMultiplier, bearTier, totalsFor } from './bear'
 import * as rules from './rules'
+import { postScore } from './selectors'
 import type { State } from './types'
 
 const base = (): State => ({
@@ -54,8 +55,9 @@ describe('earning rules', () => {
     s = { ...s, events: [{ id: 'e', name: 'e', multiplier: 2, startsAt: 5, endsAt: 10 }] }
     s = rules.castVote(s, 'a', ans, 1, 6) // +2 at 2x
     expect(totalsFor(s.ledger, 'b').fish).toBe(before + 2)
-    s = rules.castVote(s, 'a', ans, -1, 20) // event over; reversal reuses 2x
-    s = rules.castVote(s, 'a', ans, 0, 21)
+    s = rules.castVote(s, 'a', ans, 0, 20) // event over; reversal reuses 2x
+    s = rules.castVote(s, 'a', ans, -1, 21)
+    s = rules.castVote(s, 'a', ans, 0, 22)
     expect(totalsFor(s.ledger, 'b').fish).toBe(before)
   })
   it('downvotes floor the total at zero', () => {
@@ -100,5 +102,33 @@ describe('post types', () => {
     let s = rules.createPost(base(), 'a', 'post', 't', 'b', false, 0)
     s = rules.togglePin(s, 'o', s.posts[0].id)
     expect(s.posts[0].pinned).toBe(true)
+  })
+})
+
+describe('voting steps', () => {
+  const withQuestion = () => rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
+
+  it('a voter moves one step at a time and cannot jump from +1 to -1', () => {
+    let s = withQuestion()
+    const q = s.posts[0].id
+    s = rules.castVote(s, 'b', q, 1, 1)
+    expect(postScore(s, s.posts[0])).toBe(2) // 1 implicit + 1
+    expect(rules.castVote(s, 'b', q, -1, 2)).toBe(s) // jump rejected
+    expect(rules.castVote(s, 'b', q, 1, 2)).toBe(s) // no second +1
+    s = rules.castVote(s, 'b', q, 0, 2) // ▼ from +1 -> 0
+    expect(postScore(s, s.posts[0])).toBe(1)
+    s = rules.castVote(s, 'b', q, -1, 3) // ▼ again -> -1
+    expect(postScore(s, s.posts[0])).toBe(0)
+    expect(rules.castVote(s, 'b', q, -1, 4)).toBe(s) // no second -1
+  })
+
+  it('the score keeps growing past 2 as more people upvote', () => {
+    const users = [...base().users, { id: 'c', name: 'C', bearName: 'c', role: 'student' as const }, { id: 'd', name: 'D', bearName: 'd', role: 'student' as const }]
+    let s = rules.createPost({ ...base(), users }, 'a', 'question', 't', 'b', false, 0)
+    const q = s.posts[0].id
+    for (const voter of ['b', 'c', 'd', 'o']) s = rules.castVote(s, voter, q, 1, 1)
+    expect(postScore(s, s.posts[0])).toBe(5)
+    s = rules.castVote(s, 'o', q, 0, 2)
+    expect(postScore(s, s.posts[0])).toBe(4)
   })
 })

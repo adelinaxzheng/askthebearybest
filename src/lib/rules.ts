@@ -97,7 +97,10 @@ export function createReply(
   })
 }
 
-/** value 0 removes the vote. Changing/removing writes a compensating ledger row. */
+/**
+ * A voter's own vote is -1, 0 or +1 and changes one step at a time (so ▲ always adds 1
+ * to the score and ▼ always subtracts 1). Each change writes a compensating ledger row.
+ */
 export function castVote(
   s: State,
   voterId: string,
@@ -108,7 +111,8 @@ export function castVote(
   const post = s.posts.find((p) => p.id === postId)
   if (!post || post.deleted || post.authorId === voterId || post.kind === 'announcement') return s
   const prev = s.votes.find((v) => v.postId === postId && v.voterId === voterId)?.value ?? 0
-  if (prev === value) return s
+  // Each click moves the viewer's vote by exactly one step: -1 <-> 0 <-> +1.
+  if (Math.abs(value - prev) !== 1) return s
 
   const votes = s.votes.filter((v) => !(v.postId === postId && v.voterId === voterId))
   if (value !== 0) votes.push({ postId, voterId, value })
