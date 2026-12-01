@@ -45,3 +45,30 @@ export function userStats(s: State, userId: string, viewer: User) {
     answered: visible.filter((p) => p.kind === 'answer').length,
   }
 }
+
+export interface LeaderboardRow {
+  userId: string
+  name: string
+  bearName: string
+  weight: number
+  tier: number
+  /** Competition ranking: equal weights share a rank (1, 2, 2, 4). */
+  rank: number
+}
+
+/** Students only (owls have no bears), heaviest bear first; ties broken by name. */
+export function leaderboard(s: State, viewer: User): LeaderboardRow[] {
+  const rows = s.users
+    .filter((u) => u.role === 'student')
+    .map((u) => {
+      const stats = userStats(s, u.id, viewer)
+      return { userId: u.id, name: u.name, bearName: u.bearName, weight: stats.weight, tier: stats.tier, rank: 0 }
+    })
+    .sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name))
+  const ranked: LeaderboardRow[] = []
+  rows.forEach((r, i) => {
+    const prev = ranked[i - 1]
+    ranked.push({ ...r, rank: prev && prev.weight === r.weight ? prev.rank : i + 1 })
+  })
+  return ranked
+}

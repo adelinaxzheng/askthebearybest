@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, activeMultiplier, bearTier, totalsFor } from './bear'
 import * as rules from './rules'
-import { postScore } from './selectors'
+import { leaderboard, postScore } from './selectors'
 import type { State } from './types'
 
 const base = (): State => ({
@@ -217,5 +217,29 @@ describe('sections', () => {
     s = rules.deleteSection(s, 'o', sec)
     expect(s.sections).toHaveLength(0)
     expect(s.posts[0]).toMatchObject({ deleted: false, sectionId: null })
+  })
+})
+
+describe('leaderboard', () => {
+  it('ranks students by weight, shares ranks on ties, and leaves owls out', () => {
+    const users = [
+      { id: 'a', name: 'Ann', bearName: 'Acorn', role: 'student' as const },
+      { id: 'b', name: 'Ben', bearName: 'Bun', role: 'student' as const },
+      { id: 'c', name: 'Cat', bearName: 'Chip', role: 'student' as const },
+      { id: 'd', name: 'Dee', bearName: 'Dot', role: 'student' as const },
+      { id: 'o', name: 'Owl', bearName: '', role: 'owl' as const },
+    ]
+    const grant = (userId: string, amount: number) => ({
+      id: `l-${userId}`, userId, currency: 'fish' as const, source: 'seed' as const, amount, multiplier: 1, createdAt: 0,
+    })
+    const s: State = { ...base(), users, ledger: [grant('a', 10), grant('b', 4), grant('c', 4), grant('o', 99)] }
+    const rows = leaderboard(s, users[4])
+    expect(rows.map((r) => [r.name, r.rank, r.weight])).toEqual([
+      ['Ann', 1, 50],
+      ['Ben', 2, 20],
+      ['Cat', 2, 20],
+      ['Dee', 4, 0],
+    ])
+    expect(rows.map((r) => r.bearName)).toEqual(['Acorn', 'Bun', 'Chip', 'Dot'])
   })
 })

@@ -1,9 +1,9 @@
-import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { fmt, timeLeft } from '../lib/format'
 import { CourseProvider } from '../store/CourseProvider'
 import { useStore } from '../store/useStore'
 import { useWorld } from '../store/useWorld'
-import { HomeIcon, OwlBadge } from './icons'
+import { GearIcon, HeadIcon, HomeIcon, OwlBadge } from './icons'
 
 /** App-wide chrome: home icon + brand (links to the class list) and the demo account switcher. */
 export function RootLayout() {
@@ -61,8 +61,11 @@ function CourseShell() {
   const { state, me, course, base } = useStore()
   const now = Date.now()
   const active = state.events.filter((e) => e.startsAt <= now && now < e.endsAt)
-  const link = ({ isActive }: { isActive: boolean }) =>
-    `rounded-full px-3 py-1 text-sm font-semibold ${isActive ? 'bg-bark text-cream' : 'text-bark hover:bg-sand'}`
+  const { pathname } = useLocation()
+  const tab = (active: boolean) =>
+    `grid place-items-center rounded-full px-3 py-1 text-sm font-semibold ${active ? 'bg-bark text-cream' : 'text-bark hover:bg-sand'}`
+  // The Feed tab covers the post list, a selected post and the composer.
+  const feedActive = pathname === base || pathname === `${base}/` || pathname.startsWith(`${base}/p/`) || pathname === `${base}/new`
 
   return (
     <div className="space-y-5">
@@ -74,9 +77,16 @@ function CourseShell() {
           </span>
         )}
         <nav className="ml-auto flex gap-1">
-          <NavLink to={base} end className={link}>Board</NavLink>
-          <NavLink to={`${base}/u/${me.id}`} className={link}>My profile</NavLink>
-          {me.role === 'owl' && <NavLink to={`${base}/owl`} className={link}>Owl panel</NavLink>}
+          <Link to={base} aria-current={feedActive ? 'page' : undefined} className={tab(feedActive)}>Feed</Link>
+          <NavLink to={`${base}/leaderboard`} className={({ isActive }) => tab(isActive)}>Leaderboard</NavLink>
+          <NavLink to={`${base}/u/${me.id}`} aria-label="My profile" title="My profile" className={({ isActive }) => tab(isActive)}>
+            <HeadIcon />
+          </NavLink>
+          {me.role === 'owl' && (
+            <NavLink to={`${base}/owl`} aria-label="Owl panel" title="Owl panel: events and sections" className={({ isActive }) => tab(isActive)}>
+              <GearIcon />
+            </NavLink>
+          )}
         </nav>
       </div>
       {active.map((e) => (

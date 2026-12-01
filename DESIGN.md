@@ -50,10 +50,11 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 
 1. **Sign in / join class**: email login plus a class join code.
 2. **Home**: all my classes (even if just one), each showing my bear and weight there, plus "Join a class" with a code.
-3. **Board** (split view, like Ed): the post list on the left with search and filters (type, section, unanswered, sort); the selected post, or the new-post composer, on the right.
+3. **Feed** (split view, like Ed): the post list on the left with search and filters (type, section, unanswered, sort); the selected post, or the new-post composer, on the right.
 4. **Post view** (right pane): answers (questions) or comments (posts), nested replies, voting, owl score badges, owl delete/pin.
-5. **Profile**: the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
-6. **Owl panel**: create and manage bonus events and sections.
+5. **Leaderboard**: every student in the class ranked by bear weight, showing student name, bear name and weight (owls aren't ranked; your row is highlighted).
+6. **Profile** (head icon): the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
+7. **Owl panel** (gear icon, owls only): create and manage bonus events and sections.
 
 ## How it works
 

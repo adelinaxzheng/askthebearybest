@@ -3,6 +3,7 @@ import { CourseLayout, RootLayout } from './components/Layout'
 import { BoardHome } from './pages/BoardHome'
 import { BoardLayout } from './pages/BoardLayout'
 import { HomePage } from './pages/HomePage'
+import { LeaderboardPage } from './pages/LeaderboardPage'
 import { NewPostPage } from './pages/NewPostPage'
 import { OwlPage } from './pages/OwlPage'
 import { PostPage } from './pages/PostPage'
@@ -22,6 +23,7 @@ export default function App() {
                 <Route path="new" element={<NewPostPage />} />
                 <Route path="p/:postId" element={<PostPage />} />
               </Route>
+              <Route path="leaderboard" element={<LeaderboardPage />} />
               <Route path="u/:userId" element={<ProfilePage />} />
               <Route path="owl" element={<OwlPage />} />
             </Route>
