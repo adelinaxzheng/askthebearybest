@@ -12,8 +12,18 @@
 
 | Role | Can do |
 |---|---|
-| Student | Ask, answer, vote (not on own posts), post anonymously, view profiles |
-| Owl | Everything above, plus: delete/pin posts, give answers a 0–5 base score, create bonus events, see anonymous authors |
+| Student | Ask questions, write posts and comments, answer, vote (not on own posts), post anonymously, view profiles |
+| Owl | Everything above, plus: post announcements, delete/pin posts, give answers a 0–5 base score, create bonus events, see anonymous authors |
+
+## Post types
+
+| Type | Who | Replies | Earns food? |
+|---|---|---|---|
+| Question | Anyone | Answers | Yes (berries for asking; fish for answers and upvotes) |
+| Post (general) | Anyone | Comments | No, just for chatting |
+| Announcement | Owls only | None | No; pinned to the top |
+
+The board can be filtered by type.
 
 ## Earning rules
 
@@ -37,8 +47,8 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 ## Screens
 
 1. **Sign in / join class**: email login plus a class join code.
-2. **Class feed**: questions sorted by new or top, with an "Ask" button.
-3. **Question page**: answers, voting, owl score badges, owl delete/pin.
+2. **Board**: all thread types, filterable, sorted by new or top, pinned first, with a "New post" button.
+3. **Thread page**: answers (questions) or comments (posts), voting, owl score badges, owl delete/pin.
 4. **Profile**: the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
 5. **Owl panel**: create and manage bonus events.
 

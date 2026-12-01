@@ -1,5 +1,5 @@
 import { activeMultiplier } from './bear'
-import type { LedgerEntry, Post, State } from './types'
+import type { LedgerEntry, Post, State, TopLevelKind } from './types'
 
 type NewEntry = Omit<LedgerEntry, 'id'>
 
@@ -13,44 +13,53 @@ function pushLedger(s: State, e: NewEntry): State {
 
 const isOwl = (s: State, userId: string) => s.users.find((u) => u.id === userId)?.role === 'owl'
 
-export function createQuestion(
+/**
+ * Start a thread. Questions earn berries; general posts and announcements earn nothing.
+ * Announcements are owl-only, never anonymous, and start pinned.
+ */
+export function createPost(
   s: State,
   authorId: string,
+  kind: TopLevelKind,
   title: string,
   body: string,
   anonymous: boolean,
   now: number,
 ): State {
+  if (kind === 'announcement' && !isOwl(s, authorId)) return s
   const id = `p${s.nextId}`
   const post: Post = {
     id,
-    kind: 'question',
+    kind,
     parentId: null,
     authorId,
     title,
     body,
-    anonymous,
-    pinned: false,
+    anonymous: kind === 'announcement' ? false : anonymous,
+    pinned: kind === 'announcement',
     owlScore: null,
     deleted: false,
     createdAt: now,
   }
+  const next: State = { ...s, nextId: s.nextId + 1, posts: [...s.posts, post] }
+  if (kind !== 'question') return next
   const m = activeMultiplier(s.events, now)
-  return pushLedger(
-    { ...s, nextId: s.nextId + 1, posts: [...s.posts, post] },
-    {
-      userId: authorId,
-      currency: 'berry',
-      source: 'post_question',
-      amount: s.settings.berriesPerQuestion * m,
-      multiplier: m,
-      postId: id,
-      createdAt: now,
-    },
-  )
+  return pushLedger(next, {
+    userId: authorId,
+    currency: 'berry',
+    source: 'post_question',
+    amount: s.settings.berriesPerQuestion * m,
+    multiplier: m,
+    postId: id,
+    createdAt: now,
+  })
 }
 
-export function createAnswer(
+/**
+ * Reply to a thread. Under a question it is an answer (earns fish); under a general
+ * post it is a comment (no food). Announcements take no replies.
+ */
+export function createReply(
   s: State,
   authorId: string,
   parentId: string,
@@ -59,11 +68,12 @@ export function createAnswer(
   now: number,
 ): State {
   const parent = s.posts.find((p) => p.id === parentId)
-  if (!parent || parent.kind !== 'question' || parent.deleted) return s
+  if (!parent || parent.deleted || (parent.kind !== 'question' && parent.kind !== 'post')) return s
+  const kind = parent.kind === 'question' ? 'answer' : 'comment'
   const id = `p${s.nextId}`
   const post: Post = {
     id,
-    kind: 'answer',
+    kind,
     parentId,
     authorId,
     body,
@@ -73,19 +83,18 @@ export function createAnswer(
     deleted: false,
     createdAt: now,
   }
+  const next: State = { ...s, nextId: s.nextId + 1, posts: [...s.posts, post] }
+  if (kind !== 'answer') return next
   const m = activeMultiplier(s.events, now)
-  return pushLedger(
-    { ...s, nextId: s.nextId + 1, posts: [...s.posts, post] },
-    {
-      userId: authorId,
-      currency: 'fish',
-      source: 'post_answer',
-      amount: s.settings.fishPerAnswer * m,
-      multiplier: m,
-      postId: id,
-      createdAt: now,
-    },
-  )
+  return pushLedger(next, {
+    userId: authorId,
+    currency: 'fish',
+    source: 'post_answer',
+    amount: s.settings.fishPerAnswer * m,
+    multiplier: m,
+    postId: id,
+    createdAt: now,
+  })
 }
 
 /** value 0 removes the vote. Changing/removing writes a compensating ledger row. */
@@ -97,12 +106,14 @@ export function castVote(
   now: number,
 ): State {
   const post = s.posts.find((p) => p.id === postId)
-  if (!post || post.deleted || post.authorId === voterId) return s
+  if (!post || post.deleted || post.authorId === voterId || post.kind === 'announcement') return s
   const prev = s.votes.find((v) => v.postId === postId && v.voterId === voterId)?.value ?? 0
   if (prev === value) return s
 
   const votes = s.votes.filter((v) => !(v.postId === postId && v.voterId === voterId))
   if (value !== 0) votes.push({ postId, voterId, value })
+  // General posts and comments can be voted on (for sorting) but never earn food.
+  if (post.kind !== 'question' && post.kind !== 'answer') return { ...s, votes }
 
   const unit =
     post.kind === 'question'
@@ -163,7 +174,7 @@ export function togglePin(s: State, owlId: string, postId: string): State {
   return {
     ...s,
     posts: s.posts.map((p) =>
-      p.id === postId && p.kind === 'question' ? { ...p, pinned: !p.pinned } : p,
+      p.id === postId && p.parentId === null ? { ...p, pinned: !p.pinned } : p,
     ),
   }
 }

@@ -22,7 +22,7 @@ export function Layout() {
           </Link>
           <span className="hidden text-sm text-bark/70 sm:inline">{COURSE_NAME}</span>
           <nav className="flex gap-1">
-            <NavLink to={base} end className={link}>Questions</NavLink>
+            <NavLink to={base} end className={link}>Board</NavLink>
             <NavLink to={`${base}/u/${me.id}`} className={link}>My profile</NavLink>
             {me.role === 'owl' && <NavLink to={`${base}/owl`} className={link}>Owl panel</NavLink>}
           </nav>

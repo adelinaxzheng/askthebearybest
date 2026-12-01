@@ -15,7 +15,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Navigate to={`/c/${COURSE_ID}`} replace />} />
             <Route path="/c/:courseId" element={<FeedPage />} />
-            <Route path="/c/:courseId/q/:postId" element={<PostPage />} />
+            <Route path="/c/:courseId/p/:postId" element={<PostPage />} />
             <Route path="/c/:courseId/u/:userId" element={<ProfilePage />} />
             <Route path="/c/:courseId/owl" element={<OwlPage />} />
             <Route path="*" element={<Navigate to={`/c/${COURSE_ID}`} replace />} />

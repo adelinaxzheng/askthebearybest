@@ -3,20 +3,35 @@ import { Link } from 'react-router-dom'
 import { BearCard } from '../components/BearCard'
 import { VoteButtons } from '../components/VoteButtons'
 import { timeAgo } from '../lib/format'
+import { KIND_BADGE, KIND_LABEL, REWARD_HINT } from '../lib/postKinds'
 import { COURSE_ID } from '../lib/seed'
-import { answersFor, authorLabel, postScore } from '../lib/selectors'
+import { authorLabel, postScore, repliesFor } from '../lib/selectors'
+import type { TopLevelKind } from '../lib/types'
 import { useStore } from '../store/useStore'
 
+type Filter = 'all' | TopLevelKind
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'question', label: 'Questions' },
+  { key: 'post', label: 'Posts' },
+  { key: 'announcement', label: 'Announcements' },
+]
+
 export function FeedPage() {
-  const { state, me, ask } = useStore()
+  const { state, me, post } = useStore()
   const [sort, setSort] = useState<'new' | 'top'>('new')
-  const [asking, setAsking] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [composing, setComposing] = useState(false)
+  const [kind, setKind] = useState<TopLevelKind>('question')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [anon, setAnon] = useState(false)
 
-  const questions = state.posts
-    .filter((p) => p.kind === 'question' && !p.deleted)
+  const kinds: TopLevelKind[] = me.role === 'owl' ? ['question', 'post', 'announcement'] : ['question', 'post']
+  const activeKind = kinds.includes(kind) ? kind : 'question' // viewer switched to a student
+
+  const threads = state.posts
+    .filter((p) => p.parentId === null && !p.deleted && (filter === 'all' || p.kind === filter))
     .sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
       return sort === 'new' ? b.createdAt - a.createdAt : postScore(state, b) - postScore(state, a)
@@ -25,18 +40,31 @@ export function FeedPage() {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !body.trim()) return
-    ask(title.trim(), body.trim(), anon)
+    post(activeKind, title.trim(), body.trim(), anon)
     setTitle('')
     setBody('')
     setAnon(false)
-    setAsking(false)
+    setComposing(false)
+  }
+
+  const replyLabel = (id: string, k: string) => {
+    const n = repliesFor(state, id).length
+    if (k === 'announcement') return null
+    if (k === 'question') {
+      return n === 0 ? (
+        <span className="font-semibold text-fish">Unanswered: feed a bear!</span>
+      ) : (
+        `${n} answer${n === 1 ? '' : 's'}`
+      )
+    }
+    return `${n} comment${n === 1 ? '' : 's'}`
   }
 
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_260px]">
       <section>
-        <div className="mb-4 flex items-center gap-3">
-          <h1 className="text-xl font-extrabold text-bark">Questions</h1>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-extrabold text-bark">Board</h1>
           <div className="flex rounded-full bg-sand p-0.5 text-sm font-semibold">
             {(['new', 'top'] as const).map((k) => (
               <button
@@ -51,59 +79,105 @@ export function FeedPage() {
           </div>
           <button
             type="button"
-            onClick={() => setAsking((v) => !v)}
+            onClick={() => setComposing((v) => !v)}
             className="ml-auto rounded-full bg-bark px-4 py-1.5 text-sm font-bold text-cream hover:bg-bark-dark"
           >
-            {asking ? 'Cancel' : 'Ask a question'}
+            {composing ? 'Cancel' : 'New post'}
           </button>
         </div>
 
-        {asking && (
+        <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by type">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.key}
+              onClick={() => setFilter(f.key)}
+              className={`rounded-full border px-3 py-1 text-sm font-semibold ${
+                filter === f.key ? 'border-bark bg-bark text-cream' : 'border-sand bg-white text-bark hover:bg-sand'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {composing && (
           <form onSubmit={submit} className="mb-4 space-y-3 rounded-2xl border border-sand bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Post type">
+              {kinds.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={activeKind === k}
+                  onClick={() => setKind(k)}
+                  className={`rounded-full px-3 py-1 text-sm font-bold ${
+                    activeKind === k ? 'bg-honey text-bark-dark' : 'bg-sand text-bark hover:brightness-95'
+                  }`}
+                >
+                  {KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-bark/70">{REWARD_HINT[activeKind]}</p>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Question title"
+              placeholder="Title"
               className="w-full rounded-lg border border-sand px-3 py-2 font-semibold outline-none focus:border-honey"
             />
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Add details so classmates can help"
+              placeholder={activeKind === 'question' ? 'Add details so classmates can help' : 'Write something'}
               rows={4}
               className="w-full rounded-lg border border-sand px-3 py-2 outline-none focus:border-honey"
             />
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={anon} onChange={(e) => setAnon(e.target.checked)} />
-                Post anonymously (owls can still see who you are)
-              </label>
+              {activeKind === 'announcement' ? (
+                <span className="text-sm text-bark/60">Announcements are never anonymous.</span>
+              ) : (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={anon} onChange={(e) => setAnon(e.target.checked)} />
+                  Post anonymously (owls can still see who you are)
+                </label>
+              )}
               <button className="rounded-full bg-honey px-4 py-1.5 text-sm font-bold text-bark-dark hover:brightness-95">
-                Post question
+                Post {KIND_LABEL[activeKind].toLowerCase()}
               </button>
             </div>
           </form>
         )}
 
         <ul className="space-y-3">
-          {questions.map((q) => {
-            const n = answersFor(state, q.id).length
+          {threads.length === 0 && <li className="text-sm text-bark/60">Nothing here yet.</li>}
+          {threads.map((t) => {
+            const announcement = t.kind === 'announcement'
+            const replies = replyLabel(t.id, t.kind)
             return (
-              <li key={q.id} className="flex gap-3 rounded-2xl border border-sand bg-white p-4 shadow-sm">
-                <VoteButtons post={q} />
+              <li
+                key={t.id}
+                className={`flex gap-3 rounded-2xl border p-4 shadow-sm ${
+                  announcement ? 'border-honey bg-honey/10' : 'border-sand bg-white'
+                }`}
+              >
+                {!announcement && <VoteButtons post={t} />}
                 <div className="min-w-0 flex-1">
-                  <Link to={`/c/${COURSE_ID}/q/${q.id}`} className="block">
-                    {q.pinned && (
+                  <Link to={`/c/${COURSE_ID}/p/${t.id}`} className="block">
+                    <span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-bold uppercase ${KIND_BADGE[t.kind]}`}>
+                      {KIND_LABEL[t.kind]}
+                    </span>
+                    {t.pinned && !announcement && (
                       <span className="mr-2 rounded bg-honey/40 px-1.5 py-0.5 text-xs font-bold uppercase text-bark">Pinned</span>
                     )}
-                    <span className="font-bold text-bark hover:underline">{q.title}</span>
-                    <p className="mt-1 line-clamp-2 text-sm text-bark-dark/80">{q.body}</p>
+                    <span className="font-bold text-bark hover:underline">{t.title}</span>
+                    <p className="mt-1 line-clamp-2 text-sm text-bark-dark/80">{t.body}</p>
                   </Link>
                   <p className="mt-2 text-xs text-bark/60">
-                    {authorLabel(state, q, me)} · {timeAgo(q.createdAt)} ·{' '}
-                    <span className={n === 0 ? 'font-semibold text-fish' : ''}>
-                      {n === 0 ? 'Unanswered: feed a bear!' : `${n} answer${n === 1 ? '' : 's'}`}
-                    </span>
+                    {authorLabel(state, t, me)} · {timeAgo(t.createdAt)}
+                    {replies && <> · {replies}</>}
                   </p>
                 </div>
               </li>

@@ -20,10 +20,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       state,
       me,
       setCurrentUser: setMeId,
-      ask: (title, body, anonymous) =>
-        update((s) => rules.createQuestion(s, me.id, title, body, anonymous, Date.now())),
-      answer: (qid, body, anonymous) =>
-        update((s) => rules.createAnswer(s, me.id, qid, body, anonymous, Date.now())),
+      post: (kind, title, body, anonymous) =>
+        update((s) => rules.createPost(s, me.id, kind, title, body, anonymous, Date.now())),
+      reply: (parentId, body, anonymous) =>
+        update((s) => rules.createReply(s, me.id, parentId, body, anonymous, Date.now())),
       vote: (postId, value) =>
         update((s) => rules.castVote(s, me.id, postId, value, Date.now())),
       score: (id, score) => update((s) => rules.setOwlScore(s, me.id, id, score, Date.now())),

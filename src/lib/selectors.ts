@@ -13,8 +13,9 @@ export function postScore(s: State, post: Post): number {
 export const myVote = (s: State, postId: string, userId: string): 1 | -1 | 0 =>
   s.votes.find((v) => v.postId === postId && v.voterId === userId)?.value ?? 0
 
-export const answersFor = (s: State, questionId: string): Post[] =>
-  s.posts.filter((p) => p.kind === 'answer' && p.parentId === questionId && !p.deleted)
+/** Answers (under a question) or comments (under a general post). */
+export const repliesFor = (s: State, parentId: string): Post[] =>
+  s.posts.filter((p) => p.parentId === parentId && !p.deleted)
 
 /** Author as seen by `viewer`: anonymous posts are masked for non-owl, non-author viewers. */
 export function authorLabel(s: State, post: Post, viewer: User): string {

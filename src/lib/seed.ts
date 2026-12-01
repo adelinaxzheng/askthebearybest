@@ -54,11 +54,11 @@ export function createSeedState(now: number): State {
   }
 
   const q1 = `p${s.nextId}`
-  s = rules.createQuestion(s, 'u-jordan', 'Why is binary search O(log n)?', 'I get that we halve the array each time, but how do I turn that into a formal runtime? Is it just "log base 2 of n steps"?', false, now - 3 * DAY)
+  s = rules.createPost(s, 'u-jordan', 'question', 'Why is binary search O(log n)?', 'I get that we halve the array each time, but how do I turn that into a formal runtime? Is it just "log base 2 of n steps"?', false, now - 3 * DAY)
   const a1 = `p${s.nextId}`
-  s = rules.createAnswer(s, 'u-sam', q1, 'Each step cuts the remaining range in half, so after k steps you have n / 2^k elements left. You stop when that hits 1, i.e. k = log2(n). Each step is O(1) work, so total O(log n).', false, now - 3 * DAY + HOUR)
+  s = rules.createReply(s, 'u-sam', q1, 'Each step cuts the remaining range in half, so after k steps you have n / 2^k elements left. You stop when that hits 1, i.e. k = log2(n). Each step is O(1) work, so total O(log n).', false, now - 3 * DAY + HOUR)
   const a2 = `p${s.nextId}`
-  s = rules.createAnswer(s, 'u-priya', q1, 'Another way to see it: write the recurrence T(n) = T(n/2) + O(1). By the master theorem (a=1, b=2, d=0) that gives O(log n).', false, now - 2 * DAY)
+  s = rules.createReply(s, 'u-priya', q1, 'Another way to see it: write the recurrence T(n) = T(n/2) + O(1). By the master theorem (a=1, b=2, d=0) that gives O(log n).', false, now - 2 * DAY)
   s = rules.setOwlScore(s, 'u-riley', a1, 5, now - 2 * DAY)
   s = rules.setOwlScore(s, 'u-riley', a2, 4, now - 2 * DAY)
   for (const v of ['u-jordan', 'u-maya', 'u-alex'] as const) s = rules.castVote(s, v, a1, 1, now - DAY)
@@ -66,16 +66,18 @@ export function createSeedState(now: number): State {
   s = rules.castVote(s, 'u-maya', q1, 1, now - DAY)
 
   const q2 = `p${s.nextId}`
-  s = rules.createQuestion(s, 'u-maya', 'When would I actually pick a queue over a stack?', 'I can recite the definitions, but I can\'t think of real situations where order matters.', true, now - 20 * HOUR)
-  s = rules.createAnswer(s, 'u-alex', q2, 'BFS uses a queue (explore closest nodes first); DFS uses a stack (go deep first). Print queues and task schedulers are queues; undo history and the call stack are stacks.', false, now - 18 * HOUR)
+  s = rules.createPost(s, 'u-maya', 'question', 'When would I actually pick a queue over a stack?', 'I can recite the definitions, but I can\'t think of real situations where order matters.', true, now - 20 * HOUR)
+  s = rules.createReply(s, 'u-alex', q2, 'BFS uses a queue (explore closest nodes first); DFS uses a stack (go deep first). Print queues and task schedulers are queues; undo history and the call stack are stacks.', false, now - 18 * HOUR)
   s = rules.castVote(s, 'u-sam', q2, 1, now - 17 * HOUR)
 
   const q3 = `p${s.nextId}`
-  s = rules.createQuestion(s, 'u-alex', 'Is the final cumulative?', 'Does it cover material from before the midterm?', false, now - 5 * HOUR)
-  s = rules.createAnswer(s, 'u-okafor', q3, 'Yes, but weighted toward the second half. Expect about 30% on earlier material.', false, now - 4 * HOUR)
+  s = rules.createPost(s, 'u-alex', 'question', 'Is the final cumulative?', 'Does it cover material from before the midterm?', false, now - 5 * HOUR)
+  s = rules.createReply(s, 'u-okafor', q3, 'Yes, but weighted toward the second half. Expect about 30% on earlier material.', false, now - 4 * HOUR)
 
-  const q4 = `p${s.nextId}`
-  s = rules.createQuestion(s, 'u-okafor', 'Final exam logistics and review session', 'Review session is Thursday 6pm in the main lecture hall. Bring questions: the best answers from this board get shout-outs.', false, now - 30 * MIN)
-  s = rules.togglePin(s, 'u-okafor', q4)
+  s = rules.createPost(s, 'u-okafor', 'announcement', 'Final exam logistics and review session', 'Review session is Thursday 6pm in the main lecture hall. Bring questions: the best answers from this board get shout-outs.', false, now - 30 * MIN)
+
+  const g1 = `p${s.nextId}`
+  s = rules.createPost(s, 'u-jordan', 'post', 'Study group for Thursday?', 'Thinking of meeting in the library after the review session to go over graph problems. Anyone in?', false, now - 2 * HOUR)
+  s = rules.createReply(s, 'u-sam', g1, 'I\'m in! Bringing snacks.', false, now - HOUR)
   return s
 }

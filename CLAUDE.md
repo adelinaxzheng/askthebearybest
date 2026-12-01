@@ -56,6 +56,14 @@ Constants live in `course_settings` (per course), with these defaults:
 | `fish_per_answer_upvote` | 1 |
 | `bear_tier_thresholds_lbs` | `{20,40,70,100,150,200,300,450,600}` (10 tiers, 0 = Hungry Cub … 9 = Fat Bear Champion; names in `src/lib/bear.ts`) |
 
+**Post types**
+- `question`: replies are `answer`s. Earns food (below); can be owl-scored.
+- `post` (general discussion): replies are `comment`s. Earns **no** food (posts, comments or votes), so chat can't be farmed. Votes still sort the feed.
+- `announcement`: **owl-only** to create, never anonymous, created pinned, **no replies, no votes**.
+- Replies to a question must be `answer`, replies to a `post` must be `comment`; enforce with a trigger/RLS (a reply's kind is derived from its parent, never chosen by the client).
+- Any top-level thread can be pinned by an owl. Pinned threads sort first.
+- Per-kind food rewards are expected to be tuned later, keep them in `course_settings`.
+
 **Earning**
 - Post a question → asker +`berries_per_question` berries.
 - Upvote on a question → asker +`berries_per_question_upvote` berries; downvote → negative of that.
@@ -66,7 +74,8 @@ Constants live in `course_settings` (per course), with these defaults:
 
 **Voting**
 - One vote per (post, voter), value +1 or −1; changing or removing a vote writes a compensating ledger row.
-- No voting on your own post (enforced by RLS/check). The question's author vote is **not** stored; the UI displays question score as `1 + sum(votes)` to represent the implicit self-upvote.
+- No voting on your own post, and none on announcements (enforced by RLS/check). A question's author vote is **not** stored; the UI displays question score as `1 + sum(votes)` to represent the implicit self-upvote (other kinds show `sum(votes)`).
+- Votes on `post`/`comment` are stored (for sorting) but write **no** ledger rows; only `question`/`answer` votes earn food.
 - Owls may vote like students.
 
 **Multipliers (events)**
@@ -88,7 +97,7 @@ Constants live in `course_settings` (per course), with these defaults:
 
 ```sql
 create type user_role as enum ('student', 'owl');
-create type post_kind as enum ('question', 'answer');
+create type post_kind as enum ('question', 'answer', 'post', 'comment', 'announcement');
 
 create table profiles (
   id uuid primary key references auth.users on delete cascade,
@@ -128,16 +137,16 @@ create table posts (
   course_id uuid not null references courses on delete cascade,
   author_id uuid not null references profiles,
   kind post_kind not null,
-  parent_id uuid references posts on delete cascade,  -- answers point at their question
-  title text,                                          -- questions only
+  parent_id uuid references posts on delete cascade,  -- answers/comments point at their thread
+  title text,                                          -- top-level kinds (question/post/announcement)
   body text not null,
   anonymous boolean not null default false,
   pinned boolean not null default false,
   owl_score smallint check (owl_score between 0 and 5),  -- answers only
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
-  check ((kind = 'question' and parent_id is null and title is not null)
-      or (kind = 'answer' and parent_id is not null))
+  check ((kind in ('question','post','announcement') and parent_id is null and title is not null)
+      or (kind in ('answer','comment') and parent_id is not null))
 );
 
 create table votes (
@@ -179,7 +188,7 @@ create index on fish_events (course_id, user_id);
 - `bear_stats(user_id, course_id, fish_total, berry_total, weight_lbs, tier, questions_asked, answers_given)`: computed from `fish_events`, `course_settings` and non-anonymous, non-deleted posts. Owls get unmasked counts through an owl-only variant or a parameter-free `security_invoker` view plus RLS; keep it simple.
 
 **Triggers** (security definer functions, `set search_path = ''`)
-- `after insert on posts`: if question → ledger `berry` row (`post_question`); if answer → ledger `fish` row (`post_answer`). Look up the active multiplier at `now()`.
+- `after insert on posts`: if question → ledger `berry` row (`post_question`); if answer → ledger `fish` row (`post_answer`); other kinds write nothing. Look up the active multiplier at `now()`.
 - `after insert/update/delete on votes`: compute the delta (insert: `value`; update: `new − old`; delete: `−old`), pick the currency from the post kind, write one ledger row to the post author with `source='vote'`, `voter_id`, `post_id`. For updates and deletes use the stored multiplier from the latest prior row for that (post, voter); for inserts use the current active multiplier.
 - `after update of owl_score on posts`: only owls may change it (enforce in RLS/trigger); write a `fish` ledger row for `(new − coalesce(old,0))`.
 - `before insert on enrollments` / RPC `join_course(code)`: validates the join code; owl code → role `owl`, student code → `student`. Clients cannot insert enrollments directly.
@@ -187,16 +196,16 @@ create index on fish_events (course_id, user_id);
 **RLS summary**
 - Users read/write only their own `profiles` row; display names are readable by classmates.
 - Content (`posts_public`, `votes` aggregates, `events`, `bear_stats`) is readable only by enrolled members of that course.
-- Students insert posts as themselves, in courses they're enrolled in. Deletion is owl-only in the prototype.
+- Students insert posts as themselves, in courses they're enrolled in, but only kinds `question`, `post`, `answer`, `comment`; `announcement` inserts are owl-only. Deletion is owl-only in the prototype.
 - Votes: insert/update/delete only your own vote, not on your own post.
 - `fish_events` is read-only for clients (select only by course members); writes only via triggers.
 - `owl_score`, `pinned`, `deleted_at`, `events` writes: owls only.
 
 ## UI notes
 
-- Routes: `/login`, `/join`, `/c/:courseId` (feed), `/c/:courseId/q/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
-- Feed: sort by newest or top score; pinned first; "Ask a question" with an anonymous checkbox.
-- Question page: answers sorted by score then owl score; vote arrows (disabled on own posts); owl-only score selector (0–5 fish icons), pin and delete.
+- Routes: `/login`, `/join`, `/c/:courseId` (board), `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
+- Board: filter tabs (All / Questions / Posts / Announcements); sort by newest or top score; pinned first. "New post" composer has a type picker (Announcement only shown to owls) and an anonymous checkbox (hidden for announcements). Announcements get a highlighted card without vote buttons.
+- Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons); general posts list comments; announcements have no replies. Vote arrows disabled on own posts; owls get pin and delete.
 - Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
 - Show an active-event banner on the feed ("2× fish until Fri 11:59pm").
 - Keep styling plain and friendly. Bear art is the 10 provided PNG sprites (skinniest to fattest).

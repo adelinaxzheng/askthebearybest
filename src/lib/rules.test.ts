@@ -36,19 +36,19 @@ describe('bear', () => {
 
 describe('earning rules', () => {
   it('asking earns berries, answering earns fish', () => {
-    let s = rules.createQuestion(base(), 'a', 't', 'b', false, 0)
-    s = rules.createAnswer(s, 'b', s.posts[0].id, 'x', false, 1)
+    let s = rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
+    s = rules.createReply(s, 'b', s.posts[0].id, 'x', false, 1)
     expect(totalsFor(s.ledger, 'a')).toEqual({ fish: 0, berries: 1 })
     expect(totalsFor(s.ledger, 'b')).toEqual({ fish: 1, berries: 0 })
   })
   it('self-votes are rejected', () => {
-    let s = rules.createQuestion(base(), 'a', 't', 'b', false, 0)
+    let s = rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
     s = rules.castVote(s, 'a', s.posts[0].id, 1, 1)
     expect(s.votes).toHaveLength(0)
   })
   it('changing and retracting a vote nets to zero', () => {
-    let s = rules.createQuestion(base(), 'a', 't', 'b', false, 0)
-    s = rules.createAnswer(s, 'b', s.posts[0].id, 'x', false, 1)
+    let s = rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
+    s = rules.createReply(s, 'b', s.posts[0].id, 'x', false, 1)
     const ans = s.posts[1].id
     const before = totalsFor(s.ledger, 'b').fish
     s = { ...s, events: [{ id: 'e', name: 'e', multiplier: 2, startsAt: 5, endsAt: 10 }] }
@@ -59,19 +59,46 @@ describe('earning rules', () => {
     expect(totalsFor(s.ledger, 'b').fish).toBe(before)
   })
   it('downvotes floor the total at zero', () => {
-    let s = rules.createQuestion(base(), 'a', 't', 'b', false, 0)
-    s = rules.createAnswer(s, 'b', s.posts[0].id, 'x', false, 1)
+    let s = rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
+    s = rules.createReply(s, 'b', s.posts[0].id, 'x', false, 1)
     s = rules.castVote(s, 'a', s.posts[1].id, -1, 2)
     s = rules.castVote(s, 'o', s.posts[1].id, -1, 2)
     expect(totalsFor(s.ledger, 'b').fish).toBe(0)
   })
   it('owl re-score writes only the delta, and only owls can score', () => {
-    let s = rules.createQuestion(base(), 'a', 't', 'b', false, 0)
-    s = rules.createAnswer(s, 'b', s.posts[0].id, 'x', false, 1)
+    let s = rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
+    s = rules.createReply(s, 'b', s.posts[0].id, 'x', false, 1)
     const ans = s.posts[1].id
     expect(rules.setOwlScore(s, 'a', ans, 5, 2)).toBe(s)
     s = rules.setOwlScore(s, 'o', ans, 5, 2)
     s = rules.setOwlScore(s, 'o', ans, 3, 3)
     expect(totalsFor(s.ledger, 'b').fish).toBe(1 + 3)
+  })
+})
+
+describe('post types', () => {
+  it('only owls can post announcements, which start pinned and take no replies or votes', () => {
+    const s0 = base()
+    expect(rules.createPost(s0, 'a', 'announcement', 't', 'b', false, 0)).toBe(s0)
+    let s = rules.createPost(s0, 'o', 'announcement', 't', 'b', true, 0)
+    expect(s.posts[0]).toMatchObject({ kind: 'announcement', pinned: true, anonymous: false })
+    expect(rules.createReply(s, 'a', s.posts[0].id, 'x', false, 1)).toBe(s)
+    s = rules.castVote(s, 'a', s.posts[0].id, 1, 1)
+    expect(s.votes).toHaveLength(0)
+    expect(s.ledger).toHaveLength(0)
+  })
+  it('general posts and their comments earn no food, even when voted on', () => {
+    let s = rules.createPost(base(), 'a', 'post', 't', 'b', false, 0)
+    s = rules.createReply(s, 'b', s.posts[0].id, 'hi', false, 1)
+    expect(s.posts[1].kind).toBe('comment')
+    s = rules.castVote(s, 'b', s.posts[0].id, 1, 2)
+    s = rules.castVote(s, 'a', s.posts[1].id, 1, 2)
+    expect(s.votes).toHaveLength(2)
+    expect(s.ledger).toHaveLength(0)
+  })
+  it('owls can pin any top-level thread', () => {
+    let s = rules.createPost(base(), 'a', 'post', 't', 'b', false, 0)
+    s = rules.togglePin(s, 'o', s.posts[0].id)
+    expect(s.posts[0].pinned).toBe(true)
   })
 })

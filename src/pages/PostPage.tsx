@@ -4,7 +4,8 @@ import { FishIcon } from '../components/icons'
 import { VoteButtons } from '../components/VoteButtons'
 import { timeAgo } from '../lib/format'
 import { COURSE_ID } from '../lib/seed'
-import { answersFor, authorLabel, postScore, userById } from '../lib/selectors'
+import { KIND_BADGE, KIND_LABEL } from '../lib/postKinds'
+import { authorLabel, postScore, repliesFor, userById } from '../lib/selectors'
 import type { Post } from '../lib/types'
 import { useStore } from '../store/useStore'
 
@@ -55,37 +56,40 @@ function ModTools({ post, pinnable }: { post: Post; pinnable: boolean }) {
 
 export function PostPage() {
   const { postId } = useParams()
-  const { state, me, answer } = useStore()
+  const { state, me, reply } = useStore()
   const [body, setBody] = useState('')
   const [anon, setAnon] = useState(false)
 
-  const q = state.posts.find((p) => p.id === postId && p.kind === 'question' && !p.deleted)
+  const q = state.posts.find((p) => p.id === postId && p.parentId === null && !p.deleted)
   if (!q) {
     return (
       <p>
-        Question not found. <Link className="underline" to={`/c/${COURSE_ID}`}>Back to questions</Link>
+        Post not found. <Link className="underline" to={`/c/${COURSE_ID}`}>Back to board</Link>
       </p>
     )
   }
-  const answers = answersFor(state, q.id).sort(
+  const isQuestion = q.kind === 'question'
+  const canReply = isQuestion || q.kind === 'post'
+  const answers = repliesFor(state, q.id).sort(
     (a, b) => postScore(state, b) - postScore(state, a) || (b.owlScore ?? 0) - (a.owlScore ?? 0),
   )
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!body.trim()) return
-    answer(q.id, body.trim(), anon)
+    reply(q.id, body.trim(), anon)
     setBody('')
     setAnon(false)
   }
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link to={`/c/${COURSE_ID}`} className="text-sm font-semibold text-river hover:underline">← All questions</Link>
-      <article className="mt-3 flex gap-3 rounded-2xl border border-sand bg-white p-5 shadow-sm">
-        <VoteButtons post={q} />
+      <Link to={`/c/${COURSE_ID}`} className="text-sm font-semibold text-river hover:underline">← Back to board</Link>
+      <article className={`mt-3 flex gap-3 rounded-2xl border p-5 shadow-sm ${q.kind === 'announcement' ? 'border-honey bg-honey/10' : 'border-sand bg-white'}`}>
+        {q.kind !== 'announcement' && <VoteButtons post={q} />}
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-extrabold text-bark">{q.title}</h1>
+          <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${KIND_BADGE[q.kind]}`}>{KIND_LABEL[q.kind]}</span>
+          <h1 className="mt-1 text-xl font-extrabold text-bark">{q.title}</h1>
           <p className="mt-2 whitespace-pre-wrap">{q.body}</p>
           <p className="mt-3 flex text-xs text-bark/60">
             <span>{authorLabel(state, q, me)} · {timeAgo(q.createdAt)}</span>
@@ -94,8 +98,10 @@ export function PostPage() {
         </div>
       </article>
 
+      {canReply && (
+        <>
       <h2 className="mb-2 mt-6 text-lg font-extrabold text-bark">
-        {answers.length} answer{answers.length === 1 ? '' : 's'}
+        {answers.length} {isQuestion ? 'answer' : 'comment'}{answers.length === 1 ? '' : 's'}
       </h2>
       <ul className="space-y-3">
         {answers.map((a) => (
@@ -108,7 +114,7 @@ export function PostPage() {
                   {authorLabel(state, a, me)}
                   {userById(state, a.authorId)?.role === 'owl' && !a.anonymous ? ' · Owl' : ''} · {timeAgo(a.createdAt)}
                 </span>
-                <OwlScore post={a} />
+                {a.kind === 'answer' && <OwlScore post={a} />}
                 <ModTools post={a} pinnable={false} />
               </div>
             </div>
@@ -117,11 +123,11 @@ export function PostPage() {
       </ul>
 
       <form onSubmit={submit} className="mt-5 space-y-3 rounded-2xl border border-sand bg-white p-4 shadow-sm">
-        <h3 className="font-bold text-bark">Your answer</h3>
+        <h3 className="font-bold text-bark">{isQuestion ? 'Your answer' : 'Add a comment'}</h3>
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          placeholder="Help a classmate and feed your bear"
+          placeholder={isQuestion ? 'Help a classmate and feed your bear' : 'Join the conversation'}
           rows={4}
           className="w-full rounded-lg border border-sand px-3 py-2 outline-none focus:border-honey"
         />
@@ -131,10 +137,12 @@ export function PostPage() {
             Post anonymously
           </label>
           <button className="rounded-full bg-honey px-4 py-1.5 text-sm font-bold text-bark-dark hover:brightness-95">
-            Post answer
+            {isQuestion ? 'Post answer' : 'Post comment'}
           </button>
         </div>
       </form>
+        </>
+      )}
     </div>
   )
 }

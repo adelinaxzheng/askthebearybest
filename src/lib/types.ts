@@ -9,9 +9,13 @@ export interface User {
   role: Role
 }
 
+export type PostKind = 'question' | 'answer' | 'post' | 'comment' | 'announcement'
+/** Kinds that can start a thread (owls only for announcements). */
+export type TopLevelKind = 'question' | 'post' | 'announcement'
+
 export interface Post {
   id: string
-  kind: 'question' | 'answer'
+  kind: PostKind
   parentId: string | null
   authorId: string
   title?: string
