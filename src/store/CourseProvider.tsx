@@ -19,7 +19,11 @@ export function CourseProvider({ courseId, children }: { courseId: string; child
       base: `/c/${courseId}`,
       state,
       me,
-      post: (kind, title, body, anonymous) => up((s) => rules.createPost(s, me.id, kind, title, body, anonymous, Date.now())),
+      // createPost assigns id `p${nextId}`, so the caller can open the new post right away.
+      post: (kind, title, body, anonymous, sectionId = null) => {
+        up((s) => rules.createPost(s, me.id, kind, title, body, anonymous, Date.now(), sectionId))
+        return `p${state.nextId}`
+      },
       reply: (parentId, body, anonymous) => up((s) => rules.createReply(s, me.id, parentId, body, anonymous, Date.now())),
       edit: (postId, body, title) => up((s) => rules.editPost(s, me.id, postId, body, title, Date.now())),
       vote: (postId, value) => up((s) => rules.castVote(s, me.id, postId, value, Date.now())),
@@ -29,6 +33,10 @@ export function CourseProvider({ courseId, children }: { courseId: string; child
       addEvent: (name, multiplier, hours) =>
         up((s) => rules.addEvent(s, me.id, name, multiplier, Date.now(), Date.now() + hours * 3_600_000)),
       removeEvent: (id) => up((s) => rules.removeEvent(s, me.id, id)),
+      addSection: (name) => up((s) => rules.addSection(s, me.id, name)),
+      renameSection: (id, name) => up((s) => rules.renameSection(s, me.id, id, name)),
+      removeSection: (id) => up((s) => rules.deleteSection(s, me.id, id)),
+      setSection: (postId, sectionId) => up((s) => rules.setPostSection(s, me.id, postId, sectionId)),
     }
   }, [state, course, me, courseId, updateClass])
 

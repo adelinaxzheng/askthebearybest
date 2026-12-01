@@ -25,6 +25,7 @@ export function createPost(
   body: string,
   anonymous: boolean,
   now: number,
+  sectionId: string | null = null,
 ): State {
   if (kind === 'announcement' && !isOwl(s, authorId)) return s
   const id = `p${s.nextId}`
@@ -40,6 +41,7 @@ export function createPost(
     owlScore: null,
     deleted: false,
     createdAt: now,
+    sectionId: s.sections.some((x) => x.id === sectionId) ? sectionId : null,
   }
   const next: State = { ...s, nextId: s.nextId + 1, posts: [...s.posts, post] }
   if (kind !== 'question') return next
@@ -254,4 +256,41 @@ export function addEvent(
 export function removeEvent(s: State, owlId: string, eventId: string): State {
   if (!isOwl(s, owlId)) return s
   return { ...s, events: s.events.filter((e) => e.id !== eventId) }
+}
+
+// ---- Sections (owl-managed tags for top-level threads) ----
+
+const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ')
+const nameTaken = (s: State, name: string, exceptId?: string) =>
+  s.sections.some((x) => x.id !== exceptId && x.name.toLowerCase() === name.toLowerCase())
+
+export function addSection(s: State, owlId: string, name: string): State {
+  const n = cleanName(name)
+  if (!isOwl(s, owlId) || !n || nameTaken(s, n)) return s
+  return { ...s, nextId: s.nextId + 1, sections: [...s.sections, { id: `s${s.nextId}`, name: n }] }
+}
+
+export function renameSection(s: State, owlId: string, sectionId: string, name: string): State {
+  const n = cleanName(name)
+  if (!isOwl(s, owlId) || !n || nameTaken(s, n, sectionId)) return s
+  return { ...s, sections: s.sections.map((x) => (x.id === sectionId ? { ...x, name: n } : x)) }
+}
+
+/** Deleting a section untags its threads; it never deletes them. */
+export function deleteSection(s: State, owlId: string, sectionId: string): State {
+  if (!isOwl(s, owlId)) return s
+  return {
+    ...s,
+    sections: s.sections.filter((x) => x.id !== sectionId),
+    posts: s.posts.map((p) => (p.sectionId === sectionId ? { ...p, sectionId: null } : p)),
+  }
+}
+
+/** Tag (or untag with null) a top-level thread. Allowed for its author or any owl. */
+export function setPostSection(s: State, userId: string, postId: string, sectionId: string | null): State {
+  const post = s.posts.find((p) => p.id === postId)
+  if (!post || post.deleted || post.parentId !== null) return s
+  if (post.authorId !== userId && !isOwl(s, userId)) return s
+  if (sectionId !== null && !s.sections.some((x) => x.id === sectionId)) return s
+  return { ...s, posts: s.posts.map((p) => (p.id === postId ? { ...p, sectionId } : p)) }
 }

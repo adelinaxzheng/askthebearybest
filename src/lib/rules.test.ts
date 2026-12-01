@@ -13,6 +13,7 @@ const base = (): State => ({
   posts: [],
   votes: [],
   events: [],
+  sections: [],
   ledger: [],
   settings: DEFAULT_SETTINGS,
   nextId: 1,
@@ -179,5 +180,42 @@ describe('replies, revising and owl scoring', () => {
     expect(rules.setOwlScore(s, 'o', owlAns, 5, 2)).toBe(s)
     s = rules.setOwlScore(s, 'o', studentAns, 5, 2)
     expect(s.posts.find((p) => p.id === studentAns)?.owlScore).toBe(5)
+  })
+})
+
+describe('sections', () => {
+  it('only owls manage sections; names are trimmed and unique', () => {
+    const s0 = base()
+    expect(rules.addSection(s0, 'a', 'Homework')).toBe(s0)
+    let s = rules.addSection(s0, 'o', '  Homework  ')
+    expect(s.sections.map((x) => x.name)).toEqual(['Homework'])
+    expect(rules.addSection(s, 'o', 'homework')).toBe(s)
+    expect(rules.addSection(s, 'o', '   ')).toBe(s)
+    s = rules.renameSection(s, 'o', s.sections[0].id, 'Psets')
+    expect(s.sections[0].name).toBe('Psets')
+    expect(rules.renameSection(s, 'a', s.sections[0].id, 'x')).toBe(s)
+  })
+
+  it('threads are tagged on creation or later by the author or an owl; unknown sections are ignored', () => {
+    let s = rules.addSection(base(), 'o', 'Exams')
+    const sec = s.sections[0].id
+    s = rules.createPost(s, 'a', 'question', 't', 'b', false, 0, sec)
+    expect(s.posts[0].sectionId).toBe(sec)
+    s = rules.createPost(s, 'a', 'post', 't2', 'b', false, 1, 'nope')
+    expect(s.posts[1].sectionId).toBeNull()
+    expect(rules.setPostSection(s, 'b', s.posts[1].id, sec)).toBe(s) // not author, not owl
+    s = rules.setPostSection(s, 'a', s.posts[1].id, sec)
+    expect(s.posts[1].sectionId).toBe(sec)
+    s = rules.setPostSection(s, 'o', s.posts[1].id, null)
+    expect(s.posts[1].sectionId).toBeNull()
+  })
+
+  it('deleting a section untags its threads but keeps them', () => {
+    let s = rules.addSection(base(), 'o', 'Exams')
+    const sec = s.sections[0].id
+    s = rules.createPost(s, 'a', 'question', 't', 'b', false, 0, sec)
+    s = rules.deleteSection(s, 'o', sec)
+    expect(s.sections).toHaveLength(0)
+    expect(s.posts[0]).toMatchObject({ deleted: false, sectionId: null })
   })
 })

@@ -72,6 +72,7 @@ Constants live in `course_settings` (per course), with these defaults:
 - **Revising:** authors can edit the body (and title, for top-level threads) of their own top-level post; set `edited_at`, and show "edited". Only the author may edit (owls edit only their own, like anyone). Answers/comments/replies are not editable yet.
 - Deleting a post soft-deletes all its descendants (answers, then their replies).
 - Any top-level thread can be pinned by an owl. Pinned threads sort first.
+- **Sections** (like Ed categories): owls create, rename and delete per-class sections (unique names, case-insensitive). Questions, posts and announcements can optionally be tagged with one section: by the author when composing, and afterwards by the author or any owl. Deleting a section keeps its threads and just clears the tag. Sections only tag top-level threads.
 - Per-kind food rewards are expected to be tuned later, keep them in `course_settings`.
 
 **Earning**
@@ -142,6 +143,13 @@ create table enrollments (
   primary key (user_id, course_id)
 );
 
+create table sections (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid not null references courses on delete cascade,
+  name text not null
+);
+create unique index on sections (course_id, lower(name));
+
 create table posts (
   id uuid primary key default gen_random_uuid(),
   course_id uuid not null references courses on delete cascade,
@@ -152,6 +160,7 @@ create table posts (
   body text not null,
   anonymous boolean not null default false,
   pinned boolean not null default false,
+  section_id uuid references sections on delete set null,  -- top-level threads only; author or owl may change
   owl_score smallint check (owl_score between 0 and 5),  -- answers only
   deleted_at timestamptz,
   edited_at timestamptz,                                -- set when the author revises title/body
@@ -210,12 +219,14 @@ create index on fish_events (course_id, user_id);
 - Students insert posts as themselves, in courses they're enrolled in, but only kinds `question`, `post`, `answer`, `comment`, `reply`; `announcement` inserts are owl-only. Authors may update only `title`/`body` (and `edited_at`) on their own posts. Deletion is owl-only in the prototype.
 - Votes: insert/update/delete only your own vote, not on your own post.
 - `fish_events` is read-only for clients (select only by course members); writes only via triggers.
-- `owl_score`, `pinned`, `deleted_at`, `events` writes: owls only.
+- `owl_score`, `pinned`, `deleted_at`, `events` and `sections` writes: owls only. `posts.section_id` may be set by the post's author or an owl (and must belong to the same course).
+- Sections are readable by members of their course.
 
 ## UI notes
 
-- Routes: `/login`, `/` (home: my classes + join form), `/c/:courseId` (board), `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
-- Board: filter tabs (All / Questions / Posts / Announcements); sort by newest or top score; pinned first. "New post" composer has a type picker (Announcement only shown to owls) and an anonymous checkbox (hidden for announcements). Announcements get a highlighted card without vote buttons.
+- Routes: `/login`, `/` (home: my classes + join form), `/c/:courseId` (board, split view), `/c/:courseId/new`, `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
+- **Board is a split view like Ed** (`src/pages/BoardLayout.tsx`): on the left a scrollable post list with search, type tabs (All / Questions / Posts / Announcements), a section filter, sort (newest/top), an "Unanswered" toggle and Clear; on the right the selected post (`/c/:courseId/p/:postId`), the composer (`/c/:courseId/new`) or, with nothing selected, a welcome pane with the viewer's bear. Pinned first; list rows show kind and section badges, title, snippet, author/time, score and answer count; the selected row is highlighted. Filters persist while moving between posts. On phones only one pane shows at a time (list, then post with a "← Back to posts" link). The composer has a type picker (Announcement only for owls), an optional section, and an anonymous checkbox (hidden for announcements); submitting opens the new post. Announcements are highlighted and have no vote buttons.
+- Owl panel also manages **Sections** (add, rename, delete with thread counts).
 - Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons, hidden for owl-written answers); general posts list comments; announcements have no replies. Each answer/comment has a **Reply** link that opens an inline form and shows replies nested underneath. Vote arrows disabled on own posts; owls get pin and delete.
 - **Reply-box copy depends on who's looking:** a student on someone else's question sees "Help a classmate and feed your bear"; an owl sees "Help a student" (owls have no bear); the author of the question sees "Revise or answer your question" (general post: "Revise or add to your post") with a "Revise question" button that edits it in place. Use "classmates"/"feed a bear" wording only for students and "students" for owls everywhere (composer hints, "Unanswered" label). Copy lives in `src/lib/postKinds.ts`.
 - Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
@@ -234,7 +245,7 @@ Gemini grading, inactivity decay and scheduled jobs, rich text/LaTeX, owl progre
 
 ## Current status
 
-Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): three demo classes, post types, one-step voting and the home screen. `src/lib/rules.ts` implements the earning rules as pure functions (mirrors the future DB triggers, unit-tested), `src/store/StoreProvider.tsx` is the swappable data layer, and a "Viewing as" switcher in the header stands in for auth. Login/join, Supabase migrations and the TanStack Query data layer are still to do (milestone 2 onward).
+Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): three demo classes, post types, replies, sections, the Ed-style split board, one-step voting and the home screen. `src/lib/rules.ts` implements the earning rules as pure functions (mirrors the future DB triggers, unit-tested), `src/store/WorldProvider.tsx` and `CourseProvider.tsx` are the swappable data layer, and a "Viewing as" switcher in the header stands in for auth. Login/join, Supabase migrations and the TanStack Query data layer are still to do (milestone 2 onward).
 
 ## Milestones
 

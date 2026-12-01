@@ -27,6 +27,14 @@ export interface Post {
   deleted: boolean
   createdAt: number
   editedAt?: number
+  /** Optional section tag on top-level threads (set up by owls). */
+  sectionId?: string | null
+}
+
+/** A topic owls set up per class (like Ed categories) to tag threads with. */
+export interface Section {
+  id: string
+  name: string
 }
 
 export interface Vote {
@@ -73,6 +81,7 @@ export interface State {
   posts: Post[]
   votes: Vote[]
   events: GameEvent[]
+  sections: Section[]
   ledger: LedgerEntry[]
   settings: Settings
   nextId: number

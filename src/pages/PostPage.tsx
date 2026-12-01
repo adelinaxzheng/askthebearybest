@@ -4,7 +4,7 @@ import { FishIcon } from '../components/icons'
 import { VoteButtons } from '../components/VoteButtons'
 import { timeAgo } from '../lib/format'
 import { KIND_BADGE, KIND_LABEL, replyPrompt } from '../lib/postKinds'
-import { authorLabel, postScore, repliesFor, userById } from '../lib/selectors'
+import { authorLabel, postScore, repliesFor, sectionName, userById } from '../lib/selectors'
 import type { Post } from '../lib/types'
 import { useStore } from '../store/useStore'
 
@@ -154,9 +154,14 @@ function ThreadItem({ post }: { post: Post }) {
   )
 }
 
+/** Keyed by post id so edit/reply drafts reset when you pick another post in the list. */
 export function PostPage() {
-  const { postId } = useParams()
-  const { state, me, base, reply, edit } = useStore()
+  const { postId = '' } = useParams()
+  return <PostDetail key={postId} postId={postId} />
+}
+
+function PostDetail({ postId }: { postId: string }) {
+  const { state, me, base, reply, edit, setSection } = useStore()
   const [body, setBody] = useState('')
   const [anon, setAnon] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -167,7 +172,7 @@ export function PostPage() {
   if (!q) {
     return (
       <p>
-        Post not found. <Link className="underline" to={base}>Back to board</Link>
+        This post isn't available anymore. <Link className="underline" to={base}>Back to posts</Link>
       </p>
     )
   }
@@ -198,16 +203,19 @@ export function PostPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <Link to={base} className="text-sm font-semibold text-river hover:underline">← Back to board</Link>
+    <div className="w-full">
+      <Link to={base} className="text-sm font-semibold text-river hover:underline md:hidden">← Back to posts</Link>
       <article
-        className={`mt-3 flex gap-3 rounded-2xl border p-5 shadow-sm ${
+        className={`mt-3 md:mt-0 flex gap-3 rounded-2xl border p-5 shadow-sm ${
           q.kind === 'announcement' ? 'border-honey bg-honey/10' : 'border-sand bg-white'
         }`}
       >
         {q.kind !== 'announcement' && <VoteButtons post={q} />}
         <div className="min-w-0 flex-1">
           <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${KIND_BADGE[q.kind]}`}>{KIND_LABEL[q.kind]}</span>
+          {sectionName(state, q.sectionId) && (
+            <span className="ml-2 rounded-full bg-river/10 px-2 py-0.5 text-xs font-bold text-river">{sectionName(state, q.sectionId)}</span>
+          )}
           {editing ? (
             <form onSubmit={saveEdit} className="mt-2 space-y-2">
               <input
@@ -247,6 +255,22 @@ export function PostPage() {
               <button type="button" onClick={startEdit} className="font-semibold text-river hover:underline">
                 Edit
               </button>
+            )}
+            {(ownThread || me.role === 'owl') && state.sections.length > 0 && (
+              <label className="flex items-center gap-1">
+                Section
+                <select
+                  id="thread-section"
+                  value={q.sectionId ?? ''}
+                  onChange={(e) => setSection(q.id, e.target.value || null)}
+                  className="rounded-md border border-sand bg-white px-1.5 py-0.5 text-xs text-bark-dark"
+                >
+                  <option value="">None</option>
+                  {state.sections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>{sec.name}</option>
+                  ))}
+                </select>
+              </label>
             )}
             <ModTools post={q} pinnable />
           </p>

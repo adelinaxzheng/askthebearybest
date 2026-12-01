@@ -3,6 +3,71 @@ import { Navigate } from 'react-router-dom'
 import { fmt, timeLeft } from '../lib/format'
 import { useStore } from '../store/useStore'
 
+function SectionRow({ id, name, count }: { id: string; name: string; count: number }) {
+  const { renameSection, removeSection } = useStore()
+  const [value, setValue] = useState(name)
+  const changed = value.trim() !== name && value.trim() !== ''
+  return (
+    <li className="flex items-center gap-2 rounded-xl border border-sand bg-white px-3 py-2">
+      <input
+        aria-label={`Rename section ${name}`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        className="min-w-0 flex-1 rounded-md border border-transparent px-2 py-1 font-bold outline-none hover:border-sand focus:border-honey"
+      />
+      <span className="whitespace-nowrap text-xs text-bark/60">{count} thread{count === 1 ? '' : 's'}</span>
+      {changed && (
+        <button type="button" onClick={() => renameSection(id, value)} className="text-xs font-semibold text-river hover:underline">
+          Save
+        </button>
+      )}
+      <button type="button" onClick={() => removeSection(id)} className="text-xs font-semibold text-red-700 hover:underline">
+        Delete
+      </button>
+    </li>
+  )
+}
+
+function SectionsPanel() {
+  const { state, addSection } = useStore()
+  const [name, setName] = useState('')
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) return
+    addSection(name)
+    setName('')
+  }
+  return (
+    <section className="mt-10">
+      <h2 className="text-xl font-extrabold text-bark">Sections</h2>
+      <p className="mt-1 text-sm text-bark/70">
+        Topics students can tag their questions and posts with, so the board is easy to filter. Deleting a section keeps its threads and just removes the tag.
+      </p>
+      <form onSubmit={submit} className="mt-3 flex gap-2">
+        <input
+          id="new-section"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="New section (e.g. Homework 3)"
+          className="min-w-0 flex-1 rounded-lg border border-sand bg-white px-3 py-2 outline-none focus:border-honey"
+        />
+        <button className="rounded-full bg-honey px-4 py-2 text-sm font-bold text-bark-dark hover:brightness-95">Add section</button>
+      </form>
+      <ul className="mt-3 space-y-2">
+        {state.sections.length === 0 && <li className="text-sm text-bark/60">No sections yet.</li>}
+        {state.sections.map((sec) => (
+          <SectionRow
+            key={`${sec.id}:${sec.name}`}
+            id={sec.id}
+            name={sec.name}
+            count={state.posts.filter((p) => p.sectionId === sec.id && !p.deleted).length}
+          />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function OwlPage() {
   const { state, me, base, addEvent, removeEvent } = useStore()
   const [name, setName] = useState('')
@@ -47,6 +112,7 @@ export function OwlPage() {
           </li>
         ))}
       </ul>
+      <SectionsPanel />
     </div>
   )
 }

@@ -24,7 +24,7 @@ A class discussion board (like Ed Stem) where answering classmates' questions fe
 | Post (general) | Anyone | Comments | No, just for chatting |
 | Announcement | Owls only | None | No; pinned to the top |
 
-Every answer and comment can be replied to (replies are nested one level, earn nothing and aren't voted on). Authors can revise their own question or post. The board can be filtered by type.
+Every answer and comment can be replied to (replies are nested one level, earn nothing and aren't voted on). Authors can revise their own question or post. Owls set up **sections** (like Ed categories) and posts can be tagged with one; the board filters by type, section, unanswered and search.
 
 ## Earning rules
 
@@ -50,10 +50,10 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 
 1. **Sign in / join class**: email login plus a class join code.
 2. **Home**: all my classes (even if just one), each showing my bear and weight there, plus "Join a class" with a code.
-3. **Board**: all thread types, filterable, sorted by new or top, pinned first, with a "New post" button.
-4. **Thread page**: answers (questions) or comments (posts), voting, owl score badges, owl delete/pin.
+3. **Board** (split view, like Ed): the post list on the left with search and filters (type, section, unanswered, sort); the selected post, or the new-post composer, on the right.
+4. **Post view** (right pane): answers (questions) or comments (posts), nested replies, voting, owl score badges, owl delete/pin.
 5. **Profile**: the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
-6. **Owl panel**: create and manage bonus events.
+6. **Owl panel**: create and manage bonus events and sections.
 
 ## How it works
 

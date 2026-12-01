@@ -11,7 +11,7 @@ export function RootLayout() {
   return (
     <div className="min-h-screen">
       <header className="border-b border-sand bg-white/70 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <Link to="/" className="text-lg font-extrabold tracking-tight text-bark">
             Ask the Beary Best
           </Link>
@@ -31,7 +31,7 @@ export function RootLayout() {
           </label>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">
+      <main className="mx-auto max-w-6xl px-4 py-6">
         <Outlet />
       </main>
     </div>

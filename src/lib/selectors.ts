@@ -10,6 +10,9 @@ export function postScore(s: State, post: Post): number {
   return post.kind === 'question' ? 1 + sum : sum
 }
 
+export const sectionName = (s: State, id: string | null | undefined): string | null =>
+  (id ? s.sections.find((x) => x.id === id)?.name : null) ?? null
+
 export const myVote = (s: State, postId: string, userId: string): 1 | -1 | 0 =>
   s.votes.find((v) => v.postId === postId && v.voterId === userId)?.value ?? 0
 

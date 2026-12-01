@@ -1,7 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { CourseLayout, RootLayout } from './components/Layout'
-import { FeedPage } from './pages/FeedPage'
+import { BoardHome } from './pages/BoardHome'
+import { BoardLayout } from './pages/BoardLayout'
 import { HomePage } from './pages/HomePage'
+import { NewPostPage } from './pages/NewPostPage'
 import { OwlPage } from './pages/OwlPage'
 import { PostPage } from './pages/PostPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -15,8 +17,11 @@ export default function App() {
           <Route element={<RootLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/c/:courseId" element={<CourseLayout />}>
-              <Route index element={<FeedPage />} />
-              <Route path="p/:postId" element={<PostPage />} />
+              <Route element={<BoardLayout />}>
+                <Route index element={<BoardHome />} />
+                <Route path="new" element={<NewPostPage />} />
+                <Route path="p/:postId" element={<PostPage />} />
+              </Route>
               <Route path="u/:userId" element={<ProfilePage />} />
               <Route path="owl" element={<OwlPage />} />
             </Route>
