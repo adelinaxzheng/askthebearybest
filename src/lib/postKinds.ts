@@ -38,8 +38,8 @@ export function replyPrompt(opts: { kind: 'question' | 'post'; ownThread: boolea
   const noun = opts.kind === 'question' ? 'question' : 'post'
   if (opts.ownThread) {
     return {
-      title: opts.kind === 'question' ? 'Revise or answer your question' : 'Revise or add to your post',
-      placeholder: opts.kind === 'question' ? 'Add your own answer (it earns no fish)' : 'Add to the conversation',
+      title: opts.kind === 'question' ? 'Answer your own question' : 'Revise or add to your post',
+      placeholder: opts.kind === 'question' ? 'Add your own answer' : 'Add to the conversation',
       noun,
     }
   }

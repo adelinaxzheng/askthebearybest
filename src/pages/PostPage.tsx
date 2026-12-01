@@ -291,9 +291,6 @@ function PostDetail({ postId }: { postId: string }) {
 
           <form onSubmit={submit} className="mt-5 space-y-3 rounded-2xl border border-sand bg-white p-4 shadow-sm">
             <h3 className="font-bold text-bark">{prompt.title}</h3>
-            {ownThread && isQuestion && (
-              <p className="text-xs text-bark/60">Answering your own question doesn't earn fish, but it can help the next student.</p>
-            )}
             <textarea
               id="reply-box"
               aria-label={prompt.title}
