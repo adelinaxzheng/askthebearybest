@@ -9,7 +9,8 @@ import { useDirectory } from '../store/useDirectory'
 
 /** Every class I'm in, each with its own bear. Shown even when there is only one. */
 export function HomePage() {
-  const { person } = useAuth()
+  const { person, demoPeople } = useAuth()
+  const demo = !!demoPeople
   const { classes, loading, join } = useDirectory()
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
@@ -84,7 +85,7 @@ export function HomePage() {
               id="join-code"
               value={code}
               onChange={(e) => { setCode(e.target.value); setError('') }}
-              placeholder="e.g. APMA-2026"
+              placeholder={demo ? 'e.g. APMA-2026' : 'Class code'}
               className="mt-0.5 w-full rounded-lg border border-sand bg-white px-3 py-2 text-base text-bark-dark outline-none focus:border-honey"
             />
           </label>
@@ -100,7 +101,11 @@ export function HomePage() {
           <button disabled={busy} className="self-end rounded-full bg-honey px-4 py-2 text-sm font-bold text-bark-dark hover:brightness-95 disabled:opacity-60">Join</button>
         </div>
         {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-        <p className="text-xs text-bark/60">Demo codes: APMA-2026 (student), APMA-OWL (owl), SOFT-2026, ALGO-2026.</p>
+        {demo ? (
+          <p className="text-xs text-bark/60">Demo codes: APMA-2026 (student), APMA-OWL (owl), SOFT-2026, ALGO-2026.</p>
+        ) : (
+          <p className="text-xs text-bark/60">Ask your instructor for the class code. Capital letters and hyphens don't matter.</p>
+        )}
       </form>
     </div>
   )

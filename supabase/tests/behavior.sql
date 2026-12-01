@@ -80,9 +80,11 @@ begin
   perform t.fails($q$select public.join_course('nope', 'x')$q$, 'No class matches');
   assert public.join_course(' educ1485 ', 'Honey') = cid, 'join is case and space insensitive';
   perform t.fails($q$select public.join_course('EDUC1485', 'x')$q$, 'already in');
-  perform t.as_user(sam);   perform public.join_course('EDUC1485', 'Mochi');
-  perform t.as_user(alex);  perform public.join_course('EDUC1485', '');
+  perform t.as_user(sam);   perform public.join_course('EDUC-1485', 'Mochi');          -- hyphen is ignored
+  perform t.as_user(alex);  perform public.join_course('educ 1485', '');              -- so are spaces and case
+  perform t.fails($q$select public.join_course('  - ', 'x')$q$, 'Enter a class code');
   perform t.as_user(riley); perform public.join_course('EDUC1485-OWL', 'ignored');
+  perform t.as_user(mallory); perform t.fails($q$select public.join_course('EDUC1485OWLS', 'x')$q$, 'No class matches'); -- not a prefix match
   perform t.as_user(lin);   perform public.join_course('educ1485-owl', null);
   perform t.reset();
   assert (select bear_name from public.enrollments where user_id = alex) = 'Bear', 'default bear name';

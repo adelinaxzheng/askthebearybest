@@ -24,7 +24,7 @@ npm run lint
 supabase/tests/run_tests.sh   # rebuild a scratch local Postgres and run the SQL behavior tests
 ```
 
-Applying the database: paste `supabase/migrations/20261201000000_init.sql`, then `supabase/seed.sql`, into the Supabase SQL Editor (once, on an empty project).
+Applying the database: paste each file in `supabase/migrations/` in filename order, then `supabase/seed.sql`, into the Supabase SQL Editor. The owner applies SQL by hand (the app only has the publishable key), so every schema change must be a NEW numbered migration file that is safe to run on the live database; tell the owner which file to run.
 
 ## Repo layout
 
@@ -118,13 +118,13 @@ Constants live in `course_settings` (per course), with these defaults:
 - Classes are seeded with SQL for now; there is no in-app "create class".
 - **Two data modes** (`src/lib/supabase.ts`): with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set, the app uses real accounts and Supabase (`src/store/SupabaseProvider.tsx`, `SupabaseCourseProvider.tsx`, `src/lib/supabaseData.ts`); without them it runs the in-memory sample-data demo with a "Viewing as" switcher (`WorldProvider.tsx`, `DemoCourseProvider.tsx`). The claude.ai artifact preview is always the demo (its sandbox can't reach other hosts). Both modes feed the same `Store` shape, so pages are mode-agnostic.
 
-## Database (authoritative: `supabase/migrations/20261201000000_init.sql`)
+## Database (authoritative: the files in `supabase/migrations/`, applied in order)
 
 Do not duplicate the SQL here; read the migration. Tested by `supabase/tests/behavior.sql` against a local Postgres (`supabase/tests/run_tests.sh`; the stub in `local_stub.sql` imitates Supabase's `auth` schema and default grants). Run those tests after any change to the SQL, and add a test for every new rule.
 
 - Tables: `profiles`, `courses` (with `join_code` and `owl_join_code`), `course_settings`, `enrollments` (per class role and `bear_name`), `sections`, `posts` (all kinds, `section_id`, `owl_score`, soft delete), `votes` (carries `course_id`), `events`, `fish_events` (append-only ledger).
 - **Clients only read.** RLS lets class members read their class's rows; `posts` and `fish_events` have no client access at all. Clients read posts through `posts_public` (hides an anonymous post's author from everyone but the author and owls) and totals through `bear_stats` (per-user fish/berry totals, floored at 0). The ledger is unreadable because it would reveal who wrote an anonymous question. Join codes are never readable (`courses` is column-granted to `id, name, created_at`).
-- **Every write is a `SECURITY DEFINER` function** (all with `set search_path = ''`), and direct table writes are revoked: `join_course`, `create_post`, `create_reply`, `edit_post`, `set_post_section`, `vote_step`, `set_owl_score`, `toggle_pin`, `delete_post`, `add_section`, `rename_section`, `delete_section`, `add_event`, `remove_event`, plus the reads `my_classes()` (home screen) and `username_available`. They enforce every rule in "Domain rules" above and write the ledger themselves. Errors are plain messages that the UI shows in a dismissible banner.
+- **Every write is a `SECURITY DEFINER` function** (all with `set search_path = ''`), and direct table writes are revoked: `join_course` (code matching ignores case, spaces and hyphens: `EDUC-1485` = `educ 1485` = `EDUC1485`), `create_post`, `create_reply`, `edit_post`, `set_post_section`, `vote_step`, `set_owl_score`, `toggle_pin`, `delete_post`, `add_section`, `rename_section`, `delete_section`, `add_event`, `remove_event`, plus the reads `my_classes()` (home screen) and `username_available`. They enforce every rule in "Domain rules" above and write the ledger themselves. Errors are plain messages that the UI shows in a dismissible banner.
 - The client builds its `State` from these reads (`buildClassState`), turning `bear_stats` into one aggregate ledger entry per person per currency, so selectors and pages work unchanged. The class refetches after each action and every 10 seconds.
 
 ## UI notes

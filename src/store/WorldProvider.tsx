@@ -24,12 +24,13 @@ export function WorldProvider({ children }: { children: ReactNode }) {
       updateClass: (courseId: string, fn: (s: State) => State) =>
         setWorld((w) => (w.classes[courseId] ? { ...w, classes: { ...w.classes, [courseId]: fn(w.classes[courseId]) } } : w)),
       join: (code, bearName) => {
-        const norm = code.trim().toUpperCase()
-        const course = world.courses.find((c) => c.joinCode === norm || c.owlJoinCode === norm)
+        const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
+        const norm = squash(code)
+        const course = norm && world.courses.find((c) => squash(c.joinCode) === norm || squash(c.owlJoinCode) === norm)
         if (!course) return { ok: false, error: 'No class matches that code.' }
         const cls = world.classes[course.id]
         if (cls.users.some((u) => u.id === person.id)) return { ok: false, error: "You're already in that class." }
-        const role = course.owlJoinCode === norm ? 'owl' : 'student'
+        const role = squash(course.owlJoinCode) === norm ? 'owl' : 'student'
         const entry = { id: person.id, name: person.name, role, bearName: role === 'owl' ? '' : bearName.trim() || 'Bear' } as const
         setWorld((w) => ({ ...w, classes: { ...w.classes, [course.id]: { ...cls, users: [...cls.users, entry] } } }))
         return { ok: true, courseId: course.id }
