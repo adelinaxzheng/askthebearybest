@@ -6,15 +6,14 @@ import { useStore } from '../store/useStore'
 
 /** Per-class ranking of students' bears by weight. Owls have no bears, so they aren't listed. */
 export function LeaderboardPage() {
-  const { state, me, base, course } = useStore()
+  const { state, me, base } = useStore()
   const rows = leaderboard(state, me)
 
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-xl font-extrabold text-bark">Leaderboard</h1>
-      <p className="mt-1 text-sm text-bark/70">The fattest bear in {course.name} wins. Answer questions and earn upvotes to feed yours.</p>
 
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-sand bg-white shadow-sm">
+      <div className="mt-3 overflow-x-auto rounded-2xl border border-sand bg-white shadow-sm">
         <table className="w-full min-w-[420px] text-left">
           <thead className="border-b border-sand text-xs uppercase tracking-wide text-bark/60">
             <tr>

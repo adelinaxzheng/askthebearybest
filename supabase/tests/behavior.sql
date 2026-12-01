@@ -1,0 +1,321 @@
+-- LOCAL TESTING ONLY. Behavior tests for the migration, run on a scratch Postgres that has
+-- had local_stub.sql, the migration and seed.sql applied (see reset_local.sh and run_tests.sh).
+-- Everything runs in one transaction that is rolled back at the end.
+begin;
+
+create schema t;
+grant usage on schema t to anon, authenticated;
+
+-- Act as a signed-in user / as anon / back to the superuser.
+create function t.as_user(uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', uid::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+create function t.as_anon() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('role', 'anon', true);
+end $$;
+create function t.reset() returns void language plpgsql as $$
+begin
+  perform set_config('role', 'none', true);
+end $$;
+-- Expect a statement to fail with a message containing `frag`.
+create function t.fails(stmt text, frag text) returns void language plpgsql as $$
+begin
+  begin
+    execute stmt;
+  exception when others then
+    if position(lower(frag) in lower(sqlerrm)) = 0 then
+      raise exception 'wrong error for [%]: got "%", wanted "%"', stmt, sqlerrm, frag;
+    end if;
+    return;
+  end;
+  raise exception 'expected failure but succeeded: [%] (wanted "%")', stmt, frag;
+end $$;
+grant execute on all functions in schema t to anon, authenticated;
+-- Ledger totals (superuser only: clients can't read the ledger).
+create function t.fish(uid uuid) returns numeric language sql as $$
+  select coalesce(sum(amount) filter (where currency = 'fish'), 0) from public.fish_events where user_id = uid $$;
+create function t.berries(uid uuid) returns numeric language sql as $$
+  select coalesce(sum(amount) filter (where currency = 'berry'), 0) from public.fish_events where user_id = uid $$;
+
+do $$
+declare
+  maya uuid := '00000000-0000-0000-0000-00000000000a';
+  sam uuid := '00000000-0000-0000-0000-00000000000b';
+  alex uuid := '00000000-0000-0000-0000-00000000000c';
+  riley uuid := '00000000-0000-0000-0000-00000000000d';   -- owl (TA)
+  lin uuid := '00000000-0000-0000-0000-00000000000e';     -- owl (professor)
+  mallory uuid := '00000000-0000-0000-0000-00000000000f'; -- never joins
+  cid uuid;
+  q uuid; q2 uuid; q3 uuid; ann uuid; post1 uuid;
+  a_sam uuid; a_sam2 uuid; a_maya uuid; a_lin uuid; a_alex uuid; r1 uuid; c1 uuid;
+  v uuid; k public.post_kind; s_exams uuid; s_mid uuid; ev uuid; n int; ts timestamptz;
+  mc record;
+begin
+  select id into cid from public.courses where name = 'EDUC 1485';
+
+  ---------------------------------------------------------------- accounts
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (maya, 'maya@x', '{"username":"Maya","display_name":"Maya P"}'),
+    (sam, 'sam@x', '{"username":"sam_s","display_name":"Sam"}'),
+    (alex, 'alex@x', '{"username":"alex","display_name":""}'),
+    (riley, 'riley@x', '{"username":"riley","display_name":"Riley (TA)"}'),
+    (lin, 'lin@x', '{"username":"prof_lin","display_name":"Prof. Lin"}'),
+    (mallory, 'mal@x', '{"username":"mallory","display_name":"Mallory"}');
+  assert (select username from public.profiles where id = maya) = 'maya', 'username is stored lowercase';
+  assert (select display_name from public.profiles where id = alex) = 'alex', 'blank display name falls back to username';
+  perform t.fails($q$insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'd@x', '{"username":"MAYA"}')$q$, 'duplicate key');
+  perform t.fails($q$insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'e@x', '{"username":"a b"}')$q$, 'profiles_username_format');
+  perform t.as_anon();
+  assert public.username_available('zed') = true and public.username_available('MAYA') = false, 'username_available';
+  perform t.fails($q$select * from public.profiles$q$, 'permission denied');
+  perform t.fails($q$select * from public.my_classes()$q$, 'permission denied');
+  perform t.reset();
+
+  ---------------------------------------------------------------- joining
+  perform t.as_user(maya);
+  perform t.fails($q$select public.join_course('nope', 'x')$q$, 'No class matches');
+  assert public.join_course(' educ1485 ', 'Honey') = cid, 'join is case and space insensitive';
+  perform t.fails($q$select public.join_course('EDUC1485', 'x')$q$, 'already in');
+  perform t.as_user(sam);   perform public.join_course('EDUC1485', 'Mochi');
+  perform t.as_user(alex);  perform public.join_course('EDUC1485', '');
+  perform t.as_user(riley); perform public.join_course('EDUC1485-OWL', 'ignored');
+  perform t.as_user(lin);   perform public.join_course('educ1485-owl', null);
+  perform t.reset();
+  assert (select bear_name from public.enrollments where user_id = alex) = 'Bear', 'default bear name';
+  assert (select role from public.enrollments where user_id = riley) = 'owl', 'the owl code makes an owl';
+  assert (select bear_name from public.enrollments where user_id = riley) = '', 'owls get no bear';
+
+  ---------------------------------------------------------------- read access
+  perform t.as_user(maya);
+  perform t.fails($q$select * from public.posts$q$, 'permission denied');
+  perform t.fails($q$select * from public.fish_events$q$, 'permission denied');
+  perform t.fails($q$select join_code from public.courses$q$, 'permission denied');
+  perform t.fails($q$select owl_join_code from public.courses$q$, 'permission denied');
+  perform t.fails($q$insert into public.posts (course_id, author_id, kind, title, body) values (gen_random_uuid(), gen_random_uuid(), 'question', 't', 'b')$q$, 'permission denied');
+  perform t.fails($q$update public.enrollments set role = 'owl'$q$, 'permission denied');
+  perform t.fails($q$insert into public.enrollments (user_id, course_id, role) values (gen_random_uuid(), gen_random_uuid(), 'owl')$q$, 'permission denied');
+  perform t.fails($q$insert into public.fish_events (course_id, user_id, currency, source, amount) values (gen_random_uuid(), gen_random_uuid(), 'fish', 'vote', 99)$q$, 'permission denied');
+  select count(*) into n from public.courses;  assert n = 1, 'members see their class';
+  select count(*) into n from public.profiles; assert n = 5, 'classmates are visible, outsiders are not';
+  perform t.as_user(mallory);
+  select count(*) into n from public.courses;     assert n = 0, 'an outsider sees no classes';
+  select count(*) into n from public.enrollments; assert n = 0, 'an outsider sees no roster';
+  select count(*) into n from public.bear_stats;  assert n = 0, 'an outsider sees no stats';
+  perform t.fails(format($q$select public.create_post(%L, 'question', 't', 'b')$q$, cid), 'not in that class');
+  perform t.reset();
+
+  ---------------------------------------------------------------- posting and anonymity
+  perform t.as_user(maya);
+  q := public.create_post(cid, 'question', ' Why heaps? ', 'details', true, null);
+  assert (select title from public.posts_public where id = q) = 'Why heaps?', 'the title is trimmed';
+  perform t.fails(format($q$select public.create_post(%L, 'announcement', 't', 'b')$q$, cid), 'announcements');
+  perform t.fails(format($q$select public.create_post(%L, 'answer', 't', 'b')$q$, cid), 'Invalid post type');
+  perform t.fails(format($q$select public.create_post(%L, 'question', '  ', 'b')$q$, cid), 'required');
+  perform t.reset();
+  assert t.berries(maya) = 1, 'asking earns a berry';
+  perform t.as_user(riley);
+  ann := public.create_post(cid, 'announcement', 'Welcome', 'Read the syllabus', true, null);
+  assert (select pinned and not anonymous from public.posts_public where id = ann), 'announcements start pinned and are never anonymous';
+  perform t.reset();
+  assert t.berries(riley) = 0, 'announcements earn nothing';
+  perform t.as_user(sam);
+  select author_id into v from public.posts_public where id = q;
+  assert v is null, 'students cannot see who wrote an anonymous post';
+  post1 := public.create_post(cid, 'post', 'Study group?', 'anyone?', false, null);
+  perform t.as_user(maya);
+  select author_id into v from public.posts_public where id = q;
+  assert v = maya, 'authors see themselves';
+  perform t.as_user(riley);
+  select author_id into v from public.posts_public where id = q;
+  assert v = maya, 'owls see anonymous authors';
+  perform t.reset();
+  assert t.berries(sam) = 0, 'general posts earn nothing';
+
+  ---------------------------------------------------------------- replies
+  perform t.as_user(sam);
+  a_sam := public.create_reply(q, 'because trees', false);
+  perform t.reset();
+  assert t.fish(sam) = 1, 'answering earns a fish';
+  perform t.as_user(maya);
+  a_maya := public.create_reply(q, 'I figured it out', false);
+  perform t.reset();
+  assert t.fish(maya) = 0, 'answering your own question earns nothing';
+  perform t.as_user(alex);
+  r1 := public.create_reply(a_sam, 'thanks!', false);
+  c1 := public.create_reply(post1, 'count me in', false);
+  select kind into k from public.posts_public where id = r1; assert k = 'reply', 'a reply under an answer is a reply';
+  select kind into k from public.posts_public where id = c1; assert k = 'comment', 'a reply under a post is a comment';
+  perform t.fails(format($q$select public.create_reply(%L, 'nested')$q$, r1), 'can''t reply');
+  perform t.fails(format($q$select public.create_reply(%L, 'x')$q$, ann), 'can''t reply');
+  perform t.fails(format($q$select public.create_reply(%L, '  ')$q$, q), 'Write something');
+  perform t.reset();
+  assert t.fish(alex) = 0, 'replies and comments earn nothing';
+
+  ---------------------------------------------------------------- voting, one step at a time
+  perform t.as_user(sam);
+  perform t.fails(format($q$select public.vote_step(%L, 1)$q$, a_sam), 'own post');
+  perform t.fails(format($q$select public.vote_step(%L, 1)$q$, ann), 'can''t be voted');
+  perform t.fails(format($q$select public.vote_step(%L, 1)$q$, r1), 'can''t be voted');
+  perform t.fails(format($q$select public.vote_step(%L, 2)$q$, q), 'Invalid vote');
+  perform public.vote_step(q, 1);                       -- sam upvotes maya's question
+  perform t.reset();
+  assert t.berries(maya) = 2, 'a question upvote earns a berry';
+  perform t.as_user(sam);
+  perform t.fails(format($q$select public.vote_step(%L, 1)$q$, q), 'already voted');
+  perform public.vote_step(q, -1);                      -- back to 0
+  perform public.vote_step(q, -1);                      -- now a downvote
+  perform t.fails(format($q$select public.vote_step(%L, -1)$q$, q), 'already voted');
+  perform t.reset();
+  assert t.berries(maya) = 0, 'a downvote costs a berry: 1 + 1 - 1 - 1';
+  perform t.as_user(sam); perform public.vote_step(q, 1); perform public.vote_step(q, 1); perform t.reset();
+  assert t.berries(maya) = 2, 'down then two ups lands on +1';
+
+  perform t.as_user(maya);
+  perform public.vote_step(a_sam, 1);
+  perform t.fails(format($q$select public.vote_step(%L, 1)$q$, a_sam), 'already voted');
+  perform t.reset();
+  assert t.fish(sam) = 2, 'an answer upvote earns a fish (1 for answering + 1)';
+  perform t.as_user(alex);
+  perform public.vote_step(post1, 1);
+  perform t.reset();
+  assert t.berries(sam) = 0 and t.fish(sam) = 2, 'votes on general posts earn nothing';
+  assert (select count(*) from public.votes where post_id = post1) = 1, 'but the vote is stored';
+
+  ---------------------------------------------------------------- events and multipliers
+  perform t.as_user(maya);
+  perform t.fails(format($q$select public.add_event(%L, 'x', 2, 5)$q$, cid), 'TAs and professors');
+  perform t.as_user(riley);
+  perform t.fails(format($q$select public.add_event(%L, 'bad', 0.5, 5)$q$, cid), 'at least 1');
+  ev := public.add_event(cid, 'Finals eve', 2, 24);
+  perform public.add_event(cid, 'Smaller', 1.5, 24);    -- overlap: the highest multiplier wins, not the product
+  perform t.as_user(alex);
+  q2 := public.create_post(cid, 'question', 'Alex asks', 'body', false, null);
+  perform t.reset();
+  assert t.berries(alex) = 2, 'berries double during a 2x event (max of overlaps, not 3x)';
+  perform t.as_user(sam);
+  a_sam2 := public.create_reply(q2, 'sam answers again', false);
+  perform t.reset();
+  assert t.fish(sam) = 4, 'answers double during the event';
+  perform t.as_user(maya);
+  perform public.vote_step(a_sam2, 1);
+  perform t.reset();
+  assert t.fish(sam) = 6, 'votes double during the event';
+  update public.events set starts_at = now() - interval '2 days', ends_at = now() - interval '1 day';
+  perform t.as_user(maya);
+  perform public.vote_step(a_sam2, -1);                 -- the reversal reuses the original 2x
+  perform t.reset();
+  assert t.fish(sam) = 4, 'a reversal nets to zero even after the event ended';
+  perform t.as_user(alex);
+  perform public.vote_step(a_sam2, 1);                  -- a new vote after the event is 1x
+  perform t.reset();
+  assert t.fish(sam) = 5, 'new votes after the event are 1x';
+  perform t.as_user(riley);
+  perform public.remove_event(ev);
+  perform t.reset();
+  delete from public.events;
+
+  ---------------------------------------------------------------- owl scoring
+  perform t.as_user(lin);
+  a_lin := public.create_reply(q2, 'professor answer', false);
+  perform t.as_user(riley);
+  perform t.fails(format($q$select public.set_owl_score(%L, 4)$q$, a_lin), 'another owl');
+  perform t.fails(format($q$select public.set_owl_score(%L, 4)$q$, q), 'Only answers');
+  perform t.fails(format($q$select public.set_owl_score(%L, 6)$q$, a_sam), '0 to 5');
+  perform t.as_user(maya);
+  perform t.fails(format($q$select public.set_owl_score(%L, 4)$q$, a_sam), 'TAs and professors');
+  perform t.as_user(riley);
+  perform public.set_owl_score(a_sam, 5);
+  perform t.reset();
+  assert t.fish(sam) = 10, 'an owl score adds fish';
+  perform t.as_user(riley); perform public.set_owl_score(a_sam, 3); perform t.reset();
+  assert t.fish(sam) = 8, 're-scoring writes only the difference';
+  perform t.as_user(riley); perform public.set_owl_score(a_sam, null); perform t.reset();
+  assert t.fish(sam) = 5, 'clearing a score takes it back';
+  perform t.as_user(riley); perform public.set_owl_score(a_sam, 4); perform t.reset();
+  assert (select owl_score from public.posts where id = a_sam) = 4, 'the score is stored';
+
+  ---------------------------------------------------------------- revising
+  perform t.as_user(sam);
+  perform t.fails(format($q$select public.edit_post(%L, 'hax', 'hax')$q$, q), 'Only the author');
+  perform t.as_user(maya);
+  perform public.edit_post(q, ' new details ', ' New title ');
+  assert (select title || '|' || body from public.posts_public where id = q) = 'New title|new details', 'the author can revise';
+  assert (select edited_at is not null from public.posts_public where id = q), 'edits are stamped';
+  perform t.fails(format($q$select public.edit_post(%L, 'x', '  ')$q$, q), 'title');
+  perform t.fails(format($q$select public.edit_post(%L, '  ', null)$q$, q), 'Write something');
+  perform t.as_user(sam);
+  perform public.edit_post(a_sam, 'better answer', 'ignored title');
+  assert (select title is null and body = 'better answer' from public.posts_public where id = a_sam), 'answers have no title';
+
+  ---------------------------------------------------------------- sections
+  perform t.as_user(riley);
+  s_exams := public.add_section(cid, '  Exams  ');
+  perform t.fails(format($q$select public.add_section(%L, 'exams')$q$, cid), 'already exists');
+  perform t.fails(format($q$select public.add_section(%L, '   ')$q$, cid), 'name');
+  perform t.as_user(maya);
+  perform t.fails(format($q$select public.add_section(%L, 'Mine')$q$, cid), 'TAs and professors');
+  perform public.set_post_section(q, s_exams);
+  perform t.as_user(sam);
+  perform t.fails(format($q$select public.set_post_section(%L, %L)$q$, q, s_exams), 'author or an owl');
+  perform t.as_user(riley);
+  s_mid := public.add_section(cid, 'Midterm');
+  perform public.rename_section(s_mid, 'Midterm 1');
+  perform t.fails(format($q$select public.rename_section(%L, 'exams')$q$, s_mid), 'already exists');
+  perform public.set_post_section(q, s_mid);
+  perform t.fails(format($q$select public.set_post_section(%L, %L)$q$, a_sam, s_mid), 'top-level');
+  perform t.fails(format($q$select public.set_post_section(%L, gen_random_uuid())$q$, q), 'Unknown section');
+  assert (select section_id from public.posts_public where id = q) = s_mid, 'owls can re-tag a thread';
+  perform public.delete_section(s_mid);
+  assert (select section_id is null from public.posts_public where id = q), 'deleting a section untags its threads';
+  assert exists (select 1 from public.posts_public where id = q), 'and keeps them';
+  select count(*) into n from public.sections; assert n = 5, 'seeded sections plus Exams';
+
+  ---------------------------------------------------------------- pin and delete
+  perform t.as_user(sam);
+  perform t.fails(format($q$select public.toggle_pin(%L)$q$, q), 'TAs and professors');
+  perform t.fails(format($q$select public.delete_post(%L)$q$, q), 'TAs and professors');
+  perform t.as_user(riley);
+  perform public.toggle_pin(q);
+  assert (select pinned from public.posts_public where id = q), 'owls can pin';
+  perform t.fails(format($q$select public.toggle_pin(%L)$q$, a_sam), 'top-level');
+
+  ---------------------------------------------------------------- home screen and stats
+  q3 := null;
+  perform t.as_user(sam);
+  q3 := public.create_post(cid, 'question', 'Sam asks', 'body', false, null);
+  perform t.as_user(maya);
+  select * into mc from public.my_classes();
+  assert mc.name = 'EDUC 1485' and mc.role = 'student' and mc.bear_name = 'Honey', 'my_classes basics';
+  assert mc.weight_lbs = mc.fish_total * 5 + mc.berry_total, 'my_classes weight';
+  assert mc.unanswered = 1, 'my_classes counts unanswered questions (just q3 so far; q and q2 have answers)';
+  select count(*) into n from public.bear_stats; assert n = 5, 'members see everyone''s stats';
+  select count(*) into n from public.votes;      assert n > 0, 'members can read votes';
+  -- bear_stats floors each currency at zero
+  perform t.as_user(alex);  a_alex := public.create_reply(q3, 'alex answers', false);
+  perform t.as_user(maya);  perform public.vote_step(a_alex, -1);
+  perform t.as_user(riley); perform public.vote_step(a_alex, -1);
+  perform t.reset();
+  assert t.fish(alex) = -1, 'the ledger can go negative';
+  assert (select fish_total from public.bear_stats where false) is null;
+  perform t.as_user(maya);
+  assert (select fish_total from public.bear_stats where user_id = alex) = 0, 'but a bear never weighs less than zero';
+  perform t.as_user(mallory);
+  select count(*) into n from public.votes; assert n = 0, 'an outsider reads no votes';
+
+  -- deleting a thread hides its whole tree but keeps the food
+  perform t.reset();
+  declare before_fish numeric := t.fish(sam); begin
+    perform t.as_user(riley);
+    perform public.delete_post(q);
+    select count(*) into n from public.posts_public where id in (q, a_sam, a_maya, r1); assert n = 0, 'deleting hides answers and replies too';
+    perform t.reset();
+    assert t.fish(sam) = before_fish, 'deleting keeps food already earned';
+  end;
+
+  raise notice 'all behavior tests passed';
+end $$;
+rollback;
