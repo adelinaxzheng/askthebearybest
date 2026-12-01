@@ -3,27 +3,50 @@ export type SupabaseConfig =
   | { mode: 'live'; url: string; key: string }
   | { mode: 'error'; message: string }
 
-/** Drop surrounding whitespace/line breaks and matching quotes that sneak in when pasting. */
-const clean = (v: string | undefined) => (v ?? '').trim().replace(/^(["'`])([\s\S]*)\1$/, '$2').trim()
+/** Matching quotes around a pasted value. */
+const unquote = (v: string) => v.replace(/^(["'`])([\s\S]*)\1$/, '$2')
 
 /**
- * Read and sanity-check the two Vercel/Vite env vars. A stray space, quote or line break in the
- * key makes the browser throw "Failed to execute 'set' on 'Headers': Invalid value" on every
- * request, so catch it here and say what is wrong instead.
+ * Pasted values often carry invisible baggage: line breaks, non-breaking or zero-width spaces,
+ * typographic dashes that look like "-", a leading ">" from a quoted message. None of it can be
+ * part of a real URL or key, so strip it (it would otherwise make the browser throw
+ * "Failed to execute 'set' on 'Headers': Invalid value" on every request).
  */
+const tidy = (v: string | undefined) =>
+  unquote(
+    unquote((v ?? '').trim())
+      .replace(/[‐-―−]/g, '-')
+      .replace(/[\s​-‍⁠﻿]/g, '')
+      .replace(/^>+/, ''),
+  )
+
+/** Name the first few characters that can't appear in a header, without echoing the key. */
+const describeBadChars = (v: string) =>
+  [...v]
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => !/[\x21-\x7e]/.test(c))
+    .slice(0, 3)
+    .map(({ c, i }) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')} at position ${i + 1}`)
+    .join(', ')
+
 export function readSupabaseConfig(rawUrl: string | undefined, rawKey: string | undefined): SupabaseConfig {
-  const url = clean(rawUrl)
-  const key = clean(rawKey)
+  const url = tidy(rawUrl)
+  const key = tidy(rawKey)
   if (!url && !key) return { mode: 'demo' }
   const fix = ' In Vercel, open Settings, Environment Variables, re-enter the value (paste only the value), then redeploy.'
   if (!url) return { mode: 'error', message: `VITE_SUPABASE_URL is missing.${fix}` }
   if (!key) return { mode: 'error', message: `VITE_SUPABASE_ANON_KEY is missing.${fix}` }
+  if (/^sb_secret_/.test(key)) {
+    return { mode: 'error', message: 'VITE_SUPABASE_ANON_KEY holds a SECRET key. Never put that in a website. Use the publishable key (it starts with "sb_publishable_") and rotate the secret key in Supabase.' }
+  }
   if (!/^[\x21-\x7e]+$/.test(key)) {
     return {
       mode: 'error',
-      message:
-        'VITE_SUPABASE_ANON_KEY contains spaces, line breaks or other invalid characters. Paste only the key (it starts with "sb_publishable_"), with no quotes, no ">" and no spaces.' + fix,
+      message: `VITE_SUPABASE_ANON_KEY contains characters that aren't allowed (${describeBadChars(key)}; ${key.length} characters in all). Re-type or re-copy it so it holds only the key.${fix}`,
     }
+  }
+  if (!/^(sb_publishable_|eyJ)/.test(key)) {
+    return { mode: 'error', message: `VITE_SUPABASE_ANON_KEY doesn't look like a Supabase publishable key (it starts with "sb_publishable_").${fix}` }
   }
   let parsed: URL
   try {
