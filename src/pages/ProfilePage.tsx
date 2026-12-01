@@ -8,7 +8,7 @@ export function ProfilePage() {
   const user = state.users.find((u) => u.id === userId)
   return (
     <div className="mx-auto max-w-sm">
-      <Link to={base} className="text-sm font-semibold text-river hover:underline">← Back to board</Link>
+      <Link to={base} className="text-sm font-semibold text-river hover:underline">← Back to feed</Link>
       <div className="mt-3">{user ? <BearCard userId={user.id} big /> : <p>User not found.</p>}</div>
     </div>
   )
