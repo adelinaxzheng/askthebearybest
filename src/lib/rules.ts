@@ -56,8 +56,10 @@ export function createPost(
 }
 
 /**
- * Reply to a thread. Under a question it is an answer (earns fish); under a general
- * post it is a comment (no food). Announcements take no replies.
+ * Reply to something. Under a question it is an answer (earns fish, except when you
+ * answer your own question); under a general post it is a comment; under an answer
+ * or comment it is a reply. Replies and comments earn no food. Announcements and
+ * replies take no further replies (threads are one level deep).
  */
 export function createReply(
   s: State,
@@ -68,8 +70,16 @@ export function createReply(
   now: number,
 ): State {
   const parent = s.posts.find((p) => p.id === parentId)
-  if (!parent || parent.deleted || (parent.kind !== 'question' && parent.kind !== 'post')) return s
-  const kind = parent.kind === 'question' ? 'answer' : 'comment'
+  if (!parent || parent.deleted) return s
+  const kind =
+    parent.kind === 'question'
+      ? 'answer'
+      : parent.kind === 'post'
+        ? 'comment'
+        : parent.kind === 'answer' || parent.kind === 'comment'
+          ? 'reply'
+          : null
+  if (kind === null) return s
   const id = `p${s.nextId}`
   const post: Post = {
     id,
@@ -84,7 +94,8 @@ export function createReply(
     createdAt: now,
   }
   const next: State = { ...s, nextId: s.nextId + 1, posts: [...s.posts, post] }
-  if (kind !== 'answer') return next
+  // No fish for answering your own question (it would be free food).
+  if (kind !== 'answer' || parent.authorId === authorId) return next
   const m = activeMultiplier(s.events, now)
   return pushLedger(next, {
     userId: authorId,
@@ -95,6 +106,29 @@ export function createReply(
     postId: id,
     createdAt: now,
   })
+}
+
+/** Authors can revise their own posts. Title only applies to top-level threads. */
+export function editPost(
+  s: State,
+  userId: string,
+  postId: string,
+  body: string,
+  title: string | undefined,
+  now: number,
+): State {
+  const post = s.posts.find((p) => p.id === postId)
+  if (!post || post.deleted || post.authorId !== userId || !body.trim()) return s
+  const topLevel = post.parentId === null
+  if (topLevel && title !== undefined && !title.trim()) return s
+  return {
+    ...s,
+    posts: s.posts.map((p) =>
+      p.id === postId
+        ? { ...p, body: body.trim(), title: topLevel && title !== undefined ? title.trim() : p.title, editedAt: now }
+        : p,
+    ),
+  }
 }
 
 /**
@@ -109,14 +143,14 @@ export function castVote(
   now: number,
 ): State {
   const post = s.posts.find((p) => p.id === postId)
-  if (!post || post.deleted || post.authorId === voterId || post.kind === 'announcement') return s
+  if (!post || post.deleted || post.authorId === voterId || post.kind === 'announcement' || post.kind === 'reply') return s
   const prev = s.votes.find((v) => v.postId === postId && v.voterId === voterId)?.value ?? 0
   // Each click moves the viewer's vote by exactly one step: -1 <-> 0 <-> +1.
   if (Math.abs(value - prev) !== 1) return s
 
   const votes = s.votes.filter((v) => !(v.postId === postId && v.voterId === voterId))
   if (value !== 0) votes.push({ postId, voterId, value })
-  // General posts and comments can be voted on (for sorting) but never earn food.
+  // General posts and comments can be voted on (for sorting) but never earn food. Replies take no votes.
   if (post.kind !== 'question' && post.kind !== 'answer') return { ...s, votes }
 
   const unit =
@@ -154,6 +188,8 @@ export function setOwlScore(
 ): State {
   const post = s.posts.find((p) => p.id === answerId)
   if (!isOwl(s, owlId) || !post || post.kind !== 'answer' || post.deleted) return s
+  // Owls (TAs and professors) can't score another owl's answer.
+  if (isOwl(s, post.authorId)) return s
   if (score !== null && (score < 0 || score > 5 || !Number.isInteger(score))) return s
   const delta = (score ?? 0) - (post.owlScore ?? 0)
   const next: State = {
@@ -186,12 +222,17 @@ export function togglePin(s: State, owlId: string, postId: string): State {
 /** Soft delete only. Food already earned is kept (known prototype simplification). */
 export function deletePost(s: State, owlId: string, postId: string): State {
   if (!isOwl(s, owlId)) return s
-  return {
-    ...s,
-    posts: s.posts.map((p) =>
-      p.id === postId || p.parentId === postId ? { ...p, deleted: true } : p,
-    ),
+  const doomed = new Set([postId])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const p of s.posts) {
+      if (p.parentId && doomed.has(p.parentId) && !doomed.has(p.id)) {
+        doomed.add(p.id)
+        grew = true
+      }
+    }
   }
+  return { ...s, posts: s.posts.map((p) => (doomed.has(p.id) ? { ...p, deleted: true } : p)) }
 }
 
 export function addEvent(

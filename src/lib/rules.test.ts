@@ -132,3 +132,52 @@ describe('voting steps', () => {
     expect(postScore(s, s.posts[0])).toBe(4)
   })
 })
+
+describe('replies, revising and owl scoring', () => {
+  const q = () => rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
+
+  it('replying to an answer or comment creates a reply that earns nothing, one level deep', () => {
+    let s = rules.createReply(q(), 'b', 'p1', 'ans', false, 1)
+    const answerId = s.posts[1].id
+    const fishAfterAnswer = totalsFor(s.ledger, 'b').fish
+    s = rules.createReply(s, 'a', answerId, 'thanks! follow-up?', false, 2)
+    expect(s.posts[2]).toMatchObject({ kind: 'reply', parentId: answerId })
+    expect(totalsFor(s.ledger, 'a').fish).toBe(0)
+    expect(totalsFor(s.ledger, 'b').fish).toBe(fishAfterAnswer)
+    expect(rules.createReply(s, 'b', s.posts[2].id, 'nested', false, 3)).toBe(s) // no reply to a reply
+    expect(rules.castVote(s, 'b', s.posts[2].id, 1, 3)).toBe(s) // no votes on replies
+  })
+
+  it('answering your own question earns no fish', () => {
+    const s = rules.createReply(q(), 'a', 'p1', 'I figured it out', false, 1)
+    expect(s.posts[1].kind).toBe('answer')
+    expect(totalsFor(s.ledger, 'a').fish).toBe(0)
+  })
+
+  it('only the author can revise, and edits are stamped', () => {
+    const s0 = q()
+    expect(rules.editPost(s0, 'b', 'p1', 'hax', 'hax', 5)).toBe(s0)
+    expect(rules.editPost(s0, 'a', 'p1', '   ', undefined, 5)).toBe(s0)
+    const s = rules.editPost(s0, 'a', 'p1', ' better body ', 'better title', 5)
+    expect(s.posts[0]).toMatchObject({ body: 'better body', title: 'better title', editedAt: 5 })
+  })
+
+  it('deleting a question removes its answers and their replies', () => {
+    let s = rules.createReply(q(), 'b', 'p1', 'ans', false, 1)
+    s = rules.createReply(s, 'a', s.posts[1].id, 'reply', false, 2)
+    s = rules.deletePost(s, 'o', 'p1')
+    expect(s.posts.every((p) => p.deleted)).toBe(true)
+  })
+
+  it('owls cannot score another owl\'s answer, but can score a student\'s', () => {
+    const users = [...base().users, { id: 'o2', name: 'O2', bearName: '', role: 'owl' as const }]
+    let s = rules.createPost({ ...base(), users }, 'a', 'question', 't', 'b', false, 0)
+    s = rules.createReply(s, 'o2', 'p1', 'owl answer', false, 1)
+    s = rules.createReply(s, 'b', 'p1', 'student answer', false, 1)
+    const owlAns = s.posts[1].id
+    const studentAns = s.posts[2].id
+    expect(rules.setOwlScore(s, 'o', owlAns, 5, 2)).toBe(s)
+    s = rules.setOwlScore(s, 'o', studentAns, 5, 2)
+    expect(s.posts.find((p) => p.id === studentAns)?.owlScore).toBe(5)
+  })
+})

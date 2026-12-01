@@ -10,7 +10,7 @@ export interface User {
   role: Role
 }
 
-export type PostKind = 'question' | 'answer' | 'post' | 'comment' | 'announcement'
+export type PostKind = 'question' | 'answer' | 'post' | 'comment' | 'reply' | 'announcement'
 /** Kinds that can start a thread (owls only for announcements). */
 export type TopLevelKind = 'question' | 'post' | 'announcement'
 
@@ -26,6 +26,7 @@ export interface Post {
   owlScore: number | null
   deleted: boolean
   createdAt: number
+  editedAt?: number
 }
 
 export interface Vote {

@@ -1,6 +1,6 @@
-# Fat Bear Ed Stem — Design
+# Ask the Beary Best — Design
 
-*Ask the beary best.* A class discussion board (like Ed Stem) where answering classmates' questions feeds your bear. Proof of concept / studying aid. Nothing here affects grades.
+A class discussion board (like Ed Stem) where answering classmates' questions feeds your bear. Proof of concept / studying aid. Nothing here affects grades.
 
 ## Concept
 
@@ -14,17 +14,17 @@
 | Role | Can do |
 |---|---|
 | Student | Ask questions, write posts and comments, answer, vote (not on own posts), post anonymously, view profiles |
-| Owl | Everything above, plus: post announcements, delete/pin posts, give answers a 0–5 base score, create bonus events, see anonymous authors |
+| Owl | Everything above, plus: post announcements, score students' answers (not other owls' answers), delete/pin posts, give answers a 0–5 base score, create bonus events, see anonymous authors |
 
 ## Post types
 
 | Type | Who | Replies | Earns food? |
 |---|---|---|---|
-| Question | Anyone | Answers | Yes (berries for asking; fish for answers and upvotes) |
+| Question | Anyone | Answers | Yes (berries for asking; fish for answers and upvotes; none for answering your own question) |
 | Post (general) | Anyone | Comments | No, just for chatting |
 | Announcement | Owls only | None | No; pinned to the top |
 
-The board can be filtered by type.
+Every answer and comment can be replied to (replies are nested one level, earn nothing and aren't voted on). Authors can revise their own question or post. The board can be filtered by type.
 
 ## Earning rules
 

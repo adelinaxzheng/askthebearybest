@@ -1,6 +1,6 @@
-# Fat Bear Ed Stem
+# Ask the Beary Best
 
-*Ask the beary best.* An Ed Stem–style Q&A board where students feed their bear by answering each other's questions. See `DESIGN.md` (overview) and `CLAUDE.md` (full build spec).
+An Ed Stem–style Q&A board where students feed their bear by answering each other's questions. See `DESIGN.md` (overview) and `CLAUDE.md` (full build spec).
 
 ## Run it
 

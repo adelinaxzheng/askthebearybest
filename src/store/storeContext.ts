@@ -11,6 +11,7 @@ export interface Store {
   me: User
   post: (kind: TopLevelKind, title: string, body: string, anonymous: boolean) => void
   reply: (parentId: string, body: string, anonymous: boolean) => void
+  edit: (postId: string, body: string, title?: string) => void
   vote: (postId: string, value: 1 | -1 | 0) => void
   score: (answerId: string, score: number | null) => void
   pin: (postId: string) => void

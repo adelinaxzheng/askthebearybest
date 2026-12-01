@@ -13,7 +13,7 @@ export function RootLayout() {
       <header className="border-b border-sand bg-white/70 backdrop-blur">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <Link to="/" className="text-lg font-extrabold tracking-tight text-bark">
-            Fat Bear Ed Stem
+            Ask the Beary Best
           </Link>
           <label className="ml-auto flex items-center gap-2 text-xs text-bark/70">
             Viewing as

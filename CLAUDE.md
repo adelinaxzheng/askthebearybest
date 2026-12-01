@@ -1,4 +1,4 @@
-# CLAUDE.md — Fat Bear Ed Stem
+# CLAUDE.md — Ask the Beary Best
 
 Everything needed to build this. A human-readable summary is in `DESIGN.md`. If the two disagree, this file is authoritative; update both.
 
@@ -66,7 +66,11 @@ Constants live in `course_settings` (per course), with these defaults:
 - `question`: replies are `answer`s. Earns food (below); can be owl-scored.
 - `post` (general discussion): replies are `comment`s. Earns **no** food (posts, comments or votes), so chat can't be farmed. Votes still sort the feed.
 - `announcement`: **owl-only** to create, never anonymous, created pinned, **no replies, no votes**.
-- Replies to a question must be `answer`, replies to a `post` must be `comment`; enforce with a trigger/RLS (a reply's kind is derived from its parent, never chosen by the client).
+- A reply's kind is derived from its parent, never chosen by the client (trigger/RLS): under a `question` → `answer`; under a `post` → `comment`; under an `answer` or `comment` → `reply`. Threads are **one level deep**: replies take no further replies (the UI attaches a reply-to-a-reply to the same answer/comment). `reply`s earn **no** food and take **no** votes.
+- **Answering your own question earns no fish** (no free food), though it's allowed. Owls can still score it.
+- **Owl scoring:** an owl cannot score another owl's (TA/professor) answer; enforce in the `owl_score` trigger/RLS by checking the answer author's role in `enrollments`. The UI shows "Owl answers aren't scored" to owls instead of the score control.
+- **Revising:** authors can edit the body (and title, for top-level threads) of their own top-level post; set `edited_at`, and show "edited". Only the author may edit (owls edit only their own, like anyone). Answers/comments/replies are not editable yet.
+- Deleting a post soft-deletes all its descendants (answers, then their replies).
 - Any top-level thread can be pinned by an owl. Pinned threads sort first.
 - Per-kind food rewards are expected to be tuned later, keep them in `course_settings`.
 
@@ -81,7 +85,7 @@ Constants live in `course_settings` (per course), with these defaults:
 **Voting**
 - One vote per (post, voter). A voter's own vote is −1, 0 or +1 and changes **one step at a time**: ▲ always adds 1 to the score and ▼ always subtracts 1, so nobody can contribute more than +1 or less than −1, and +1 → −1 takes two clicks (▲ is disabled once you've upvoted; ▼ undoes it). Score is the sum over all voters, so it grows with the number of different voters. In the DB `votes.value` is ±1 and row absence is 0; make the only write path an RPC like `vote_step(post_id, direction)` that rejects any move that isn't exactly one step, and revoke direct writes to `votes`. Each change writes a compensating ledger row.
 - No voting on your own post, and none on announcements (enforced by RLS/check). A question's author vote is **not** stored; the UI displays question score as `1 + sum(votes)` to represent the implicit self-upvote (other kinds show `sum(votes)`).
-- Votes on `post`/`comment` are stored (for sorting) but write **no** ledger rows; only `question`/`answer` votes earn food.
+- Votes on `post`/`comment` are stored (for sorting) but write **no** ledger rows; only `question`/`answer` votes earn food. No votes on `announcement` or `reply`.
 - Owls may vote like students.
 
 **Multipliers (events)**
@@ -103,7 +107,7 @@ Constants live in `course_settings` (per course), with these defaults:
 
 ```sql
 create type user_role as enum ('student', 'owl');
-create type post_kind as enum ('question', 'answer', 'post', 'comment', 'announcement');
+create type post_kind as enum ('question', 'answer', 'post', 'comment', 'reply', 'announcement');
 
 create table profiles (
   id uuid primary key references auth.users on delete cascade,
@@ -150,9 +154,10 @@ create table posts (
   pinned boolean not null default false,
   owl_score smallint check (owl_score between 0 and 5),  -- answers only
   deleted_at timestamptz,
+  edited_at timestamptz,                                -- set when the author revises title/body
   created_at timestamptz not null default now(),
   check ((kind in ('question','post','announcement') and parent_id is null and title is not null)
-      or (kind in ('answer','comment') and parent_id is not null))
+      or (kind in ('answer','comment','reply') and parent_id is not null))
 );
 
 create table votes (
@@ -202,7 +207,7 @@ create index on fish_events (course_id, user_id);
 **RLS summary**
 - Users read/write only their own `profiles` row; display names are readable by classmates.
 - Content (`posts_public`, `votes` aggregates, `events`, `bear_stats`) is readable only by enrolled members of that course.
-- Students insert posts as themselves, in courses they're enrolled in, but only kinds `question`, `post`, `answer`, `comment`; `announcement` inserts are owl-only. Deletion is owl-only in the prototype.
+- Students insert posts as themselves, in courses they're enrolled in, but only kinds `question`, `post`, `answer`, `comment`, `reply`; `announcement` inserts are owl-only. Authors may update only `title`/`body` (and `edited_at`) on their own posts. Deletion is owl-only in the prototype.
 - Votes: insert/update/delete only your own vote, not on your own post.
 - `fish_events` is read-only for clients (select only by course members); writes only via triggers.
 - `owl_score`, `pinned`, `deleted_at`, `events` writes: owls only.
@@ -211,7 +216,8 @@ create index on fish_events (course_id, user_id);
 
 - Routes: `/login`, `/` (home: my classes + join form), `/c/:courseId` (board), `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
 - Board: filter tabs (All / Questions / Posts / Announcements); sort by newest or top score; pinned first. "New post" composer has a type picker (Announcement only shown to owls) and an anonymous checkbox (hidden for announcements). Announcements get a highlighted card without vote buttons.
-- Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons); general posts list comments; announcements have no replies. Vote arrows disabled on own posts; owls get pin and delete.
+- Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons, hidden for owl-written answers); general posts list comments; announcements have no replies. Each answer/comment has a **Reply** link that opens an inline form and shows replies nested underneath. Vote arrows disabled on own posts; owls get pin and delete.
+- **Reply-box copy depends on who's looking:** a student on someone else's question sees "Help a classmate and feed your bear"; an owl sees "Help a student" (owls have no bear); the author of the question sees "Revise or answer your question" (general post: "Revise or add to your post") with a "Revise question" button that edits it in place. Use "classmates"/"feed a bear" wording only for students and "students" for owls everywhere (composer hints, "Unanswered" label). Copy lives in `src/lib/postKinds.ts`.
 - Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
 - Show an active-event banner on the feed ("2× fish until Fri 11:59pm").
 - Keep styling plain and friendly. Bear art is the 10 provided PNG sprites (skinniest to fattest).

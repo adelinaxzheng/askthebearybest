@@ -51,7 +51,7 @@ export function FeedPage() {
     if (k === 'announcement') return null
     if (k === 'question') {
       return n === 0 ? (
-        <span className="font-semibold text-fish">Unanswered: feed a bear!</span>
+        <span className="font-semibold text-fish">{me.role === 'owl' ? 'Unanswered: help a student!' : 'Unanswered: feed a bear!'}</span>
       ) : (
         `${n} answer${n === 1 ? '' : 's'}`
       )
@@ -120,7 +120,7 @@ export function FeedPage() {
                 </button>
               ))}
             </div>
-            <p className="text-xs text-bark/70">{REWARD_HINT[activeKind]}</p>
+            <p className="text-xs text-bark/70">{REWARD_HINT[me.role === 'owl' ? 'owl' : 'student'][activeKind]}</p>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -130,7 +130,7 @@ export function FeedPage() {
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder={activeKind === 'question' ? 'Add details so classmates can help' : 'Write something'}
+              placeholder={activeKind === 'question' ? `Add details so ${me.role === 'owl' ? 'students' : 'classmates'} can help` : 'Write something'}
               rows={4}
               className="w-full rounded-lg border border-sand px-3 py-2 outline-none focus:border-honey"
             />

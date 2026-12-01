@@ -21,6 +21,7 @@ export function CourseProvider({ courseId, children }: { courseId: string; child
       me,
       post: (kind, title, body, anonymous) => up((s) => rules.createPost(s, me.id, kind, title, body, anonymous, Date.now())),
       reply: (parentId, body, anonymous) => up((s) => rules.createReply(s, me.id, parentId, body, anonymous, Date.now())),
+      edit: (postId, body, title) => up((s) => rules.editPost(s, me.id, postId, body, title, Date.now())),
       vote: (postId, value) => up((s) => rules.castVote(s, me.id, postId, value, Date.now())),
       score: (id, score) => up((s) => rules.setOwlScore(s, me.id, id, score, Date.now())),
       pin: (id) => up((s) => rules.togglePin(s, me.id, id)),
