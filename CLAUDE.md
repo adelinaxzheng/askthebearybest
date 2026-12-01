@@ -229,6 +229,7 @@ create index on fish_events (course_id, user_id);
 - Owl panel also manages **Sections** (add, rename, delete with thread counts).
 - Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons, hidden for owl-written answers); general posts list comments; announcements have no replies. Each answer/comment has a **Reply** link that opens an inline form and shows replies nested underneath. Vote arrows disabled on own posts; owls get pin and delete.
 - **Reply-box copy depends on who's looking:** a student on someone else's question sees "Help a classmate and feed your bear"; an owl sees "Help a student" (owls have no bear); the author of the question sees "Revise or answer your question" (general post: "Revise or add to your post") with a "Revise question" button that edits it in place. Use "classmates"/"feed a bear" wording only for students and "students" for owls everywhere (composer hints, "Unanswered" label). Copy lives in `src/lib/postKinds.ts`.
+- **Header:** a home icon next to the "Ask the Beary Best" title is the link to the home screen (all my classes) from everywhere; there is no separate "My classes" button.
 - Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
 - Show an active-event banner on the feed ("2× fish until Fri 11:59pm").
 - Keep styling plain and friendly. Bear art is the 10 provided PNG sprites (skinniest to fattest).

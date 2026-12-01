@@ -3,16 +3,22 @@ import { fmt, timeLeft } from '../lib/format'
 import { CourseProvider } from '../store/CourseProvider'
 import { useStore } from '../store/useStore'
 import { useWorld } from '../store/useWorld'
-import { OwlBadge } from './icons'
+import { HomeIcon, OwlBadge } from './icons'
 
-/** App-wide chrome: brand, "My classes", and the demo account switcher. */
+/** App-wide chrome: home icon + brand (links to the class list) and the demo account switcher. */
 export function RootLayout() {
   const { world, person, setPerson } = useWorld()
   return (
     <div className="min-h-screen">
       <header className="border-b border-sand bg-white/70 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <Link to="/" className="text-lg font-extrabold tracking-tight text-bark">
+          <Link
+            to="/"
+            aria-label="Ask the Beary Best, go to my classes"
+            title="Home: all my classes"
+            className="flex items-center gap-2 rounded-lg text-lg font-extrabold tracking-tight text-bark hover:text-bark-dark"
+          >
+            <HomeIcon className="h-6 w-6" />
             Ask the Beary Best
           </Link>
           <label className="ml-auto flex items-center gap-2 text-xs text-bark/70">
@@ -61,9 +67,6 @@ function CourseShell() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Link to="/" className="text-sm font-semibold text-river hover:underline">
-          ← My classes
-        </Link>
         <span className="font-bold text-bark">{course.name}</span>
         {me.role === 'owl' && (
           <span className="flex items-center gap-1 rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-bark">

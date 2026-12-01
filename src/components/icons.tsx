@@ -13,6 +13,15 @@ export function FishIcon({ className = 'h-4 w-4', filled = true }: { className?:
   )
 }
 
+export function HomeIcon({ className = 'h-5 w-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 11.5 12 4l9 7.5" />
+      <path d="M5.5 10v9.5h4.5V14h4v5.5h4.5V10" />
+    </svg>
+  )
+}
+
 export function BerryIcon({ className = 'h-4 w-4' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
