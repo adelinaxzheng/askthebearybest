@@ -106,3 +106,16 @@ export interface World {
   courses: Course[]
   classes: Record<string, State>
 }
+
+/** One row on the home screen: a class I'm in, with my bear's totals there. */
+export interface ClassSummary {
+  course: Course
+  role: Role
+  bearName: string
+  fish: number
+  berries: number
+  weight: number
+  tier: number
+  /** Questions with no answers yet. */
+  unanswered: number
+}

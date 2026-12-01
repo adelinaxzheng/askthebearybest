@@ -14,32 +14,38 @@ Ed Stem–style Q&A board where students are incentivized to answer each other. 
 - Package manager: npm
 - Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` in `.env.local` (never commit; provide `.env.example`). Never use the service_role key in client code.
 
-## Commands (once scaffolded)
+## Commands
 
 ```
-npm run dev        # vite dev server
+npm run dev        # vite dev server (uses .env.local; unset the two VITE_ vars for demo mode)
 npm run build      # tsc -b && vite build
-npm run test       # vitest
+npm run test       # vitest (rules, selectors, auth helpers, data mapping)
 npm run lint
-npx supabase db push   # apply migrations (requires linked project)
+supabase/tests/run_tests.sh   # rebuild a scratch local Postgres and run the SQL behavior tests
 ```
+
+Applying the database: paste `supabase/migrations/20261201000000_init.sql`, then `supabase/seed.sql`, into the Supabase SQL Editor (once, on an empty project).
 
 ## Repo layout
 
 ```
 src/
-  lib/supabase.ts        # client singleton
-  lib/bear.ts            # pure functions: computeWeight, bearTier (unit tested)
-  lib/types.ts           # DB row types
-  features/auth/         # sign in/up, join-course
-  features/feed/         # question list, ask form
-  features/post/         # question page, answers, vote buttons
-  features/profile/      # bear display, stats
-  features/owl/          # events admin, score control
-  components/            # shared UI
+  lib/rules.ts           # earning/voting/etc. rules as pure functions (demo mode; mirrors the SQL), unit tested
+  lib/selectors.ts       # derived data: scores, stats, leaderboard
+  lib/bear.ts            # weight, tiers, multipliers
+  lib/auth.ts            # username/password rules and the derived email
+  lib/supabase.ts        # client (null when env keys are missing -> demo mode)
+  lib/supabaseData.ts    # load a class from Supabase and map rows to State
+  lib/seed.ts            # demo-mode sample data
+  lib/postKinds.ts       # kind labels and audience-specific UI copy
+  store/                 # Auth/Directory/Course contexts; Supabase and Demo providers
+  components/            # Layout (header, tabs, route guards), BearImage, VoteButtons, ...
+  pages/                 # Login, Home, BoardLayout (split Feed), PostPage, NewPostPage, Leaderboard, Profile, Owl
   assets/bears/          # bear-0.png … bear-9.png (static art per tier, transparent)
-supabase/migrations/     # SQL migrations (source of truth for schema)
-supabase/seed.sql        # demo class, users, posts
+supabase/migrations/     # the schema, access rules and game logic (authoritative)
+supabase/seed.sql        # the EDUC 1485 demo class and its sections
+supabase/tests/          # local Postgres stub + behavior tests (never run on Supabase)
+vercel.json              # SPA rewrite for hosting on Vercel
 ```
 
 ## Multiple classes (planned; schema already supports it)
@@ -104,127 +110,26 @@ Constants live in `course_settings` (per course), with these defaults:
 - `posts.anonymous = true` hides the author from students. Enforce in the database, not just the UI: clients read posts through the `posts_public` view, which returns `author_id` / author name as NULL unless the viewer is the author or an owl. Do not grant `select` on the base `posts` table to students.
 - Anonymous posts still earn food. They are excluded from the public profile counts (questions asked / answers given); owls see everything.
 
-## Schema (write as migrations; this is the intended shape)
+## Accounts and login
 
-```sql
-create type user_role as enum ('student', 'owl');
-create type post_kind as enum ('question', 'answer', 'post', 'comment', 'reply', 'announcement');
+- **Username + password only.** Supabase Auth needs an email, so the app derives a private, never-emailed one from the username (`<username>@askthebeary.example.com`, see `src/lib/auth.ts`) and passes `username` and `display_name` as sign-up metadata; a trigger on `auth.users` creates the `profiles` row. Usernames: 3 to 20 of `a-z 0-9 _`, unique case-insensitively (checked with the anon-callable `username_available` function before sign-up). Passwords: 6+ characters. **No password reset** (there is no real email). The Supabase setting **Authentication, Providers, Email, "Confirm email" must be OFF**, otherwise sign-up never yields a session.
+- Display name is what classmates see (posts, leaderboard). The username is only for signing in.
+- After signing in, the home screen lists the user's classes and has the "Join a class" form (`join_course(code, bear_name)`). The demo class is **EDUC 1485**: students join with `EDUC1485`, TAs/professors with `EDUC1485-OWL` (change the owl code in `supabase/seed.sql` or with an `update` before sharing widely: it grants moderator powers).
+- Classes are seeded with SQL for now; there is no in-app "create class".
+- **Two data modes** (`src/lib/supabase.ts`): with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set, the app uses real accounts and Supabase (`src/store/SupabaseProvider.tsx`, `SupabaseCourseProvider.tsx`, `src/lib/supabaseData.ts`); without them it runs the in-memory sample-data demo with a "Viewing as" switcher (`WorldProvider.tsx`, `DemoCourseProvider.tsx`). The claude.ai artifact preview is always the demo (its sandbox can't reach other hosts). Both modes feed the same `Store` shape, so pages are mode-agnostic.
 
-create table profiles (
-  id uuid primary key references auth.users on delete cascade,
-  display_name text not null,
-  created_at timestamptz not null default now()
-);
+## Database (authoritative: `supabase/migrations/20261201000000_init.sql`)
 
-create table courses (
-  id uuid primary key default gen_random_uuid(),
-  name text not null,
-  join_code text not null unique,        -- students join with this
-  owl_join_code text not null unique,    -- owls join with this
-  created_at timestamptz not null default now()
-);
+Do not duplicate the SQL here; read the migration. Tested by `supabase/tests/behavior.sql` against a local Postgres (`supabase/tests/run_tests.sh`; the stub in `local_stub.sql` imitates Supabase's `auth` schema and default grants). Run those tests after any change to the SQL, and add a test for every new rule.
 
-create table course_settings (
-  course_id uuid primary key references courses on delete cascade,
-  lbs_per_fish numeric not null default 5,
-  lbs_per_berry numeric not null default 1,
-  berries_per_question numeric not null default 1,
-  berries_per_question_upvote numeric not null default 1,
-  fish_per_answer numeric not null default 1,
-  fish_per_answer_upvote numeric not null default 1,
-  bear_tier_thresholds_lbs int[] not null default '{20,40,70,100,150,200,300,450,600}'
-);
-
-create table enrollments (
-  user_id uuid references profiles on delete cascade,
-  course_id uuid references courses on delete cascade,
-  role user_role not null default 'student',   -- role is per course (student here, owl there)
-  bear_name text not null default 'Bear',      -- each class has its own bear
-  primary key (user_id, course_id)
-);
-
-create table sections (
-  id uuid primary key default gen_random_uuid(),
-  course_id uuid not null references courses on delete cascade,
-  name text not null
-);
-create unique index on sections (course_id, lower(name));
-
-create table posts (
-  id uuid primary key default gen_random_uuid(),
-  course_id uuid not null references courses on delete cascade,
-  author_id uuid not null references profiles,
-  kind post_kind not null,
-  parent_id uuid references posts on delete cascade,  -- answers/comments point at their thread
-  title text,                                          -- top-level kinds (question/post/announcement)
-  body text not null,
-  anonymous boolean not null default false,
-  pinned boolean not null default false,
-  section_id uuid references sections on delete set null,  -- top-level threads only; author or owl may change
-  owl_score smallint check (owl_score between 0 and 5),  -- answers only
-  deleted_at timestamptz,
-  edited_at timestamptz,                                -- set when the author revises title/body
-  created_at timestamptz not null default now(),
-  check ((kind in ('question','post','announcement') and parent_id is null and title is not null)
-      or (kind in ('answer','comment','reply') and parent_id is not null))
-);
-
-create table votes (
-  post_id uuid references posts on delete cascade,
-  voter_id uuid references profiles on delete cascade,
-  value smallint not null check (value in (-1, 1)),
-  created_at timestamptz not null default now(),
-  primary key (post_id, voter_id)
-);
-
-create table events (
-  id uuid primary key default gen_random_uuid(),
-  course_id uuid not null references courses on delete cascade,
-  name text not null,
-  multiplier numeric not null check (multiplier >= 1),
-  starts_at timestamptz not null,
-  ends_at timestamptz not null check (ends_at > starts_at)
-);
-
-create type currency as enum ('fish', 'berry');
-
-create table fish_events (          -- append-only ledger; never update/delete
-  id bigint generated always as identity primary key,
-  course_id uuid not null references courses,
-  user_id uuid not null references profiles,   -- who receives the food
-  currency currency not null,
-  source text not null,   -- 'post_question' | 'post_answer' | 'vote' | 'owl_score'
-  amount numeric not null,                      -- already includes multiplier
-  multiplier numeric not null default 1,
-  post_id uuid references posts,
-  voter_id uuid references profiles,            -- for source = 'vote'
-  created_at timestamptz not null default now()
-);
-create index on fish_events (course_id, user_id);
-```
-
-**Views** (read via these)
-- `posts_public`: posts joined with author display name, author masked per the anonymity rule, plus `score` (question: `1 + sum(votes)`; answer: `sum(votes)`), excluding `deleted_at is not null`.
-- `bear_stats(user_id, course_id, fish_total, berry_total, weight_lbs, tier, questions_asked, answers_given)`: computed from `fish_events`, `course_settings` and non-anonymous, non-deleted posts. Owls get unmasked counts through an owl-only variant or a parameter-free `security_invoker` view plus RLS; keep it simple.
-
-**Triggers** (security definer functions, `set search_path = ''`)
-- `after insert on posts`: if question → ledger `berry` row (`post_question`); if answer → ledger `fish` row (`post_answer`); other kinds write nothing. Look up the active multiplier at `now()`.
-- `after insert/update/delete on votes`: compute the delta (insert: `value`; update: `new − old`; delete: `−old`), pick the currency from the post kind, write one ledger row to the post author with `source='vote'`, `voter_id`, `post_id`. For updates and deletes use the stored multiplier from the latest prior row for that (post, voter); for inserts use the current active multiplier.
-- `after update of owl_score on posts`: only owls may change it (enforce in RLS/trigger); write a `fish` ledger row for `(new − coalesce(old,0))`.
-- `before insert on enrollments` / RPC `join_course(code)`: validates the join code; owl code → role `owl`, student code → `student`. Clients cannot insert enrollments directly.
-
-**RLS summary**
-- Users read/write only their own `profiles` row; display names are readable by classmates.
-- Content (`posts_public`, `votes` aggregates, `events`, `bear_stats`) is readable only by enrolled members of that course.
-- Students insert posts as themselves, in courses they're enrolled in, but only kinds `question`, `post`, `answer`, `comment`, `reply`; `announcement` inserts are owl-only. Authors may update only `title`/`body` (and `edited_at`) on their own posts. Deletion is owl-only in the prototype.
-- Votes: insert/update/delete only your own vote, not on your own post.
-- `fish_events` is read-only for clients (select only by course members); writes only via triggers.
-- `owl_score`, `pinned`, `deleted_at`, `events` and `sections` writes: owls only. `posts.section_id` may be set by the post's author or an owl (and must belong to the same course).
-- Sections are readable by members of their course.
+- Tables: `profiles`, `courses` (with `join_code` and `owl_join_code`), `course_settings`, `enrollments` (per class role and `bear_name`), `sections`, `posts` (all kinds, `section_id`, `owl_score`, soft delete), `votes` (carries `course_id`), `events`, `fish_events` (append-only ledger).
+- **Clients only read.** RLS lets class members read their class's rows; `posts` and `fish_events` have no client access at all. Clients read posts through `posts_public` (hides an anonymous post's author from everyone but the author and owls) and totals through `bear_stats` (per-user fish/berry totals, floored at 0). The ledger is unreadable because it would reveal who wrote an anonymous question. Join codes are never readable (`courses` is column-granted to `id, name, created_at`).
+- **Every write is a `SECURITY DEFINER` function** (all with `set search_path = ''`), and direct table writes are revoked: `join_course`, `create_post`, `create_reply`, `edit_post`, `set_post_section`, `vote_step`, `set_owl_score`, `toggle_pin`, `delete_post`, `add_section`, `rename_section`, `delete_section`, `add_event`, `remove_event`, plus the reads `my_classes()` (home screen) and `username_available`. They enforce every rule in "Domain rules" above and write the ledger themselves. Errors are plain messages that the UI shows in a dismissible banner.
+- The client builds its `State` from these reads (`buildClassState`), turning `bear_stats` into one aggregate ledger entry per person per currency, so selectors and pages work unchanged. The class refetches after each action and every 10 seconds.
 
 ## UI notes
 
-- Routes: `/login`, `/` (home: my classes + join form), `/c/:courseId` (Feed, split view), `/c/:courseId/new`, `/c/:courseId/p/:postId`, `/c/:courseId/leaderboard`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events and sections panel).
+- Routes: `/login` (sign in / create account), `/` (home: my classes + join form), `/c/:courseId` (Feed, split view), `/c/:courseId/new`, `/c/:courseId/p/:postId`, `/c/:courseId/leaderboard`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events and sections panel).
 - **Class tab bar:** `Feed` | `Leaderboard` | a head icon (my profile, aria-label "My profile"), plus, for owls only, a gear icon (aria-label "Owl panel") after them. Feed stays active on the list, a selected post and the composer. The first tab was previously called "Board"; always call it **Feed** in the UI.
 - **The Feed is a split view like Ed** (`src/pages/BoardLayout.tsx`): on the left a scrollable post list with search, type tabs (All / Questions / Posts / Announcements), a section filter, sort (newest/top), an "Unanswered" toggle and Clear; on the right the selected post (`/c/:courseId/p/:postId`), the composer (`/c/:courseId/new`) or, with nothing selected, a welcome pane with the viewer's bear. Pinned first; list rows show kind and section badges, title, snippet, author/time, score and answer count; the selected row is highlighted. Filters persist while moving between posts. On phones only one pane shows at a time (list, then post with a "← Back to posts" link). The composer has a type picker (Announcement only for owls), an optional section, and an anonymous checkbox (hidden for announcements); submitting opens the new post. Announcements are highlighted and have no vote buttons.
 - **Leaderboard** (`src/pages/LeaderboardPage.tsx`, `leaderboard()` in `src/lib/selectors.ts`): per-class table of every **student** (owls have no bears, so they aren't listed) with rank, student name, bear name (with a small bear image for their tier) and bear weight, heaviest first; ties share a rank (1, 2, 2, 4) and break by name; all-time weight only; the viewer's row is highlighted with a "You" tag; names link to that student's profile. Everyone's weight is shown, including for students who post anonymously (anonymity only hides authorship of posts). In Supabase, read it from `bear_stats` joined with `enrollments` (student role, `bear_name`) and `profiles.display_name`, readable by course members.
@@ -248,17 +153,14 @@ Gemini grading, inactivity decay and scheduled jobs, rich text/LaTeX, owl progre
 
 ## Current status
 
-Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): three demo classes, post types, replies, sections, the Ed-style split Feed, a per-class leaderboard, one-step voting and the home screen. `src/lib/rules.ts` implements the earning rules as pure functions (mirrors the future DB triggers, unit-tested), `src/store/WorldProvider.tsx` and `CourseProvider.tsx` are the swappable data layer, and a "Viewing as" switcher in the header stands in for auth. Login/join, Supabase migrations and the TanStack Query data layer are still to do (milestone 2 onward).
+Done: the whole UI (home, split Feed, post view, leaderboard, profile, owl panel), the rules in TypeScript for demo mode, the Supabase schema/access rules/functions with passing SQL behavior tests, and the login + Supabase data layer (verified against a faked Supabase in a browser and with mapping unit tests). **Not yet verified against the real Supabase project**: the sandbox network policy blocked `*.supabase.co` until the owner allows it, and the SQL must be run by the owner in the SQL Editor. Next: run migration + seed, turn off "Confirm email", then test sign-up, joining EDUC1485 and each owl action for real; deploy to Vercel (set the two `VITE_` env vars there).
 
 ## Milestones
 
-1. Scaffold (Vite/TS/Tailwind/Router/Query), Supabase client, `.env.example`
-2. Migrations: tables, RLS, `join_course` RPC, auth + join flow
-3. Posts, answers, voting UI and `posts_public`
-4. Ledger triggers, `bear_stats`, profile page with tiers
-5. Owl tools: score, pin/delete, events and banner
-6. Seed data, tests, README with Supabase setup steps
-7. Home screen with all my classes, one bear per class, join-another-class flow (demo version done; backs onto Supabase `enrollments` later)
+1. Scaffold, 2. UI on demo data, 3. post types/replies/sections/split feed/leaderboard/multi-class home (all done)
+4. Supabase schema + functions + tests (done), 5. login + Supabase data layer (done)
+6. Verify against the real project, fix what the real stack reveals, deploy to Vercel
+7. Later: class creation in-app, password reset (needs real emails), realtime instead of polling, edit answers/replies, Gemini grading, inactivity decay
 
 ## Working agreements
 

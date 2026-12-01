@@ -1,6 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { createWorld } from '../lib/seed'
-import type { State, World } from '../lib/types'
+import { repliesFor, userStats } from '../lib/selectors'
+import type { ClassSummary, State, World } from '../lib/types'
+import { AuthContext, DirectoryContext, type AuthStore, type Directory } from './appContext'
 import { WorldContext, type WorldStore } from './worldContext'
 
 /**
@@ -35,5 +37,38 @@ export function WorldProvider({ children }: { children: ReactNode }) {
     }
   }, [world, personId])
 
-  return <WorldContext.Provider value={store}>{children}</WorldContext.Provider>
+  // Demo mode has no login: the "Viewing as" switcher stands in for it.
+  const auth = useMemo<AuthStore>(
+    () => ({
+      status: 'signedIn',
+      person: store.person,
+      demoPeople: store.world.people,
+      setDemoPerson: store.setPerson,
+      signIn: async () => null,
+      signUp: async () => null,
+      signOut: async () => {},
+    }),
+    [store],
+  )
+  const directory = useMemo<Directory>(() => {
+    const classes: ClassSummary[] = store.world.courses.flatMap((course) => {
+      const state = store.world.classes[course.id]
+      const me = state.users.find((u) => u.id === store.person.id)
+      if (!me) return []
+      const st = userStats(state, me.id, me)
+      const unanswered = state.posts.filter(
+        (p) => p.kind === 'question' && !p.deleted && repliesFor(state, p.id).length === 0,
+      ).length
+      return [{ course, role: me.role, bearName: me.bearName, fish: st.fish, berries: st.berries, weight: st.weight, tier: st.tier, unanswered }]
+    })
+    return { classes, loading: false, join: async (code, bearName) => store.join(code, bearName) }
+  }, [store])
+
+  return (
+    <WorldContext.Provider value={store}>
+      <AuthContext.Provider value={auth}>
+        <DirectoryContext.Provider value={directory}>{children}</DirectoryContext.Provider>
+      </AuthContext.Provider>
+    </WorldContext.Provider>
+  )
 }

@@ -48,7 +48,7 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 
 ## Screens
 
-1. **Sign in / join class**: email login plus a class join code.
+1. **Sign in / create account**: just a username, a display name and a password; then join a class with its code (the demo class is EDUC 1485). Students and TAs/professors use different codes.
 2. **Home**: all my classes (even if just one), each showing my bear and weight there, plus "Join a class" with a code.
 3. **Feed** (split view, like Ed): the post list on the left with search and filters (type, section, unanswered, sort); the selected post, or the new-post composer, on the right.
 4. **Post view** (right pane): answers (questions) or comments (posts), nested replies, voting, owl score badges, owl delete/pin.
@@ -58,9 +58,9 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 
 ## How it works
 
-- **React + TypeScript (Vite)** frontend, **Supabase** (Postgres, Auth, RLS) backend.
+- **React + TypeScript (Vite)** frontend, **Supabase** (Postgres, Auth, row level security) backend, hosted on **Vercel**.
 - All food goes into one append-only **ledger** (`fish_events`). Weight is always computed from it, so events, audits, leaderboards and, later, decay are easy.
-- Database triggers write ledger rows when posts, votes and owl scores change, so the rules can't be bypassed from the client.
+- The browser can only read; every change goes through database functions that enforce the rules and write the ledger, so they can't be bypassed from the client.
 - Anonymity is enforced in the database through a view that hides `author_id` from non-owls.
 
 ## Out of scope (for now)

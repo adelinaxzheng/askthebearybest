@@ -9,7 +9,7 @@ export interface Store {
   base: string
   state: State
   me: User
-  post: (kind: TopLevelKind, title: string, body: string, anonymous: boolean, sectionId?: string | null) => string
+  post: (kind: TopLevelKind, title: string, body: string, anonymous: boolean, sectionId?: string | null) => Promise<string | null>
   reply: (parentId: string, body: string, anonymous: boolean) => void
   edit: (postId: string, body: string, title?: string) => void
   vote: (postId: string, value: 1 | -1 | 0) => void
@@ -18,6 +18,9 @@ export interface Store {
   remove: (postId: string) => void
   addEvent: (name: string, multiplier: number, hours: number) => void
   removeEvent: (eventId: string) => void
+  /** The last error from a failed action (shown in a dismissible banner). */
+  error: string | null
+  clearError: () => void
   addSection: (name: string) => void
   renameSection: (sectionId: string, name: string) => void
   removeSection: (sectionId: string) => void

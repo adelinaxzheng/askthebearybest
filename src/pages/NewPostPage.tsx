@@ -17,11 +17,11 @@ export function NewPostPage() {
   const kinds: TopLevelKind[] = me.role === 'owl' ? ['question', 'post', 'announcement'] : ['question', 'post']
   const active = kinds.includes(kind) ? kind : 'question' // viewer switched to a student
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !body.trim()) return
-    const id = post(active, title.trim(), body.trim(), anon, sectionId || null)
-    navigate(`${base}/p/${id}`)
+    const id = await post(active, title.trim(), body.trim(), anon, sectionId || null)
+    if (id) navigate(`${base}/p/${id}`)
   }
 
   return (
