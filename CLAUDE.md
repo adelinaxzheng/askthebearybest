@@ -42,6 +42,12 @@ supabase/migrations/     # SQL migrations (source of truth for schema)
 supabase/seed.sql        # demo class, users, posts
 ```
 
+## Multiple classes (planned; schema already supports it)
+
+A user can be in many courses and has **one bear per course**, each with its own weight, tier, fish/berry totals and name. Everything that scores is keyed by `(user_id, course_id)`: the ledger (`fish_events.course_id`), `bear_stats`, `enrollments` (role and `bear_name`), and per-course `course_settings`/`events`. Never compute or display weight across courses. A user may be a student in one class and an owl in another, so role always comes from `enrollments`, never from `profiles`.
+
+Planned UI: a **home screen** at `/` listing the user's classes (course name, their bear thumbnail and weight in that class, a badge if they are an owl there, and a "Join a class" button for the join code). Selecting a class opens `/c/:courseId`. Profiles are per class (`/c/:courseId/u/:userId` shows that class's bear). The demo UI currently has a single hardcoded class and a global `bearName`/`role` on `User` in `src/lib/types.ts`; split these per course when building the home screen.
+
 ## Domain rules (authoritative)
 
 Constants live in `course_settings` (per course), with these defaults:
@@ -102,7 +108,6 @@ create type post_kind as enum ('question', 'answer', 'post', 'comment', 'announc
 create table profiles (
   id uuid primary key references auth.users on delete cascade,
   display_name text not null,
-  bear_name text not null default 'Bear',
   created_at timestamptz not null default now()
 );
 
@@ -128,7 +133,8 @@ create table course_settings (
 create table enrollments (
   user_id uuid references profiles on delete cascade,
   course_id uuid references courses on delete cascade,
-  role user_role not null default 'student',
+  role user_role not null default 'student',   -- role is per course (student here, owl there)
+  bear_name text not null default 'Bear',      -- each class has its own bear
   primary key (user_id, course_id)
 );
 
@@ -203,7 +209,7 @@ create index on fish_events (course_id, user_id);
 
 ## UI notes
 
-- Routes: `/login`, `/join`, `/c/:courseId` (board), `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
+- Routes: `/login`, `/` (home: my classes), `/join`, `/c/:courseId` (board), `/c/:courseId/p/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
 - Board: filter tabs (All / Questions / Posts / Announcements); sort by newest or top score; pinned first. "New post" composer has a type picker (Announcement only shown to owls) and an anonymous checkbox (hidden for announcements). Announcements get a highlighted card without vote buttons.
 - Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons); general posts list comments; announcements have no replies. Vote arrows disabled on own posts; owls get pin and delete.
 - Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
@@ -232,6 +238,7 @@ Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): `src/
 4. Ledger triggers, `bear_stats`, profile page with tiers
 5. Owl tools: score, pin/delete, events and banner
 6. Seed data, tests, README with Supabase setup steps
+7. Home screen with all my classes, one bear per class, join-another-class flow
 
 ## Working agreements
 

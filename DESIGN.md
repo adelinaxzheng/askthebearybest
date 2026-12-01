@@ -6,6 +6,7 @@
 
 - **Students** each get a **bear**. Answering questions and earning upvotes earns **fish**; asking questions earns **berries**. More food → fatter bear.
 - **Owls** (TAs and professors) moderate, endorse answers with a base score, and run bonus events.
+- **Every class has its own bear.** Someone in four classes has four bears with separate names and weights, and can be a student in one class and an owl in another.
 - Weight is derived directly from food: `weight = fish × LBS_PER_FISH + berries × LBS_PER_BERRY` (defaults 5 lbs and 1 lb, configurable per course).
 
 ## Roles
@@ -47,10 +48,11 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 ## Screens
 
 1. **Sign in / join class**: email login plus a class join code.
-2. **Board**: all thread types, filterable, sorted by new or top, pinned first, with a "New post" button.
-3. **Thread page**: answers (questions) or comments (posts), voting, owl score badges, owl delete/pin.
-4. **Profile**: the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
-5. **Owl panel**: create and manage bonus events.
+2. **Home** *(planned)*: all my classes, each showing my bear and weight there, plus "Join a class".
+3. **Board**: all thread types, filterable, sorted by new or top, pinned first, with a "New post" button.
+4. **Thread page**: answers (questions) or comments (posts), voting, owl score badges, owl delete/pin.
+5. **Profile**: the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
+6. **Owl panel**: create and manage bonus events.
 
 ## How it works
 
@@ -71,3 +73,4 @@ Gemini grading, inactivity decay, rich text/LaTeX, owl progression, class zoo an
 4. Profile page with bear tiers
 5. Owl tools: base score, moderation, events
 6. Polish, seed data, demo
+7. Home screen and multi-class support
