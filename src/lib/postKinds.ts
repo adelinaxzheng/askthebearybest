@@ -19,16 +19,16 @@ export const KIND_BADGE: Record<PostKind, string> = {
   announcement: 'bg-honey/50 text-bark-dark',
 }
 
-/** Copy for each audience: students have bears to feed, owls don't. */
+/** Optional helper text under the post-type picker. Empty means nothing is shown. */
 export const REWARD_HINT = {
   student: {
-    question: "Asking earns berries; every answer feeds a classmate's bear.",
-    post: 'General posts are for chatting and earn no food.',
+    question: '',
+    post: '',
     announcement: '',
   },
   owl: {
-    question: 'Ask the class. Students feed their bears by answering.',
-    post: 'General posts are for chatting and earn no food.',
+    question: '',
+    post: '',
     announcement: 'Visible to the whole class and pinned to the top. Owls only.',
   },
 } as const

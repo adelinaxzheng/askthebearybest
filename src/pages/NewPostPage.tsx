@@ -16,6 +16,7 @@ export function NewPostPage() {
 
   const kinds: TopLevelKind[] = me.role === 'owl' ? ['question', 'post', 'announcement'] : ['question', 'post']
   const active = kinds.includes(kind) ? kind : 'question' // viewer switched to a student
+  const hint = REWARD_HINT[me.role === 'owl' ? 'owl' : 'student'][active]
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -44,7 +45,7 @@ export function NewPostPage() {
           </button>
         ))}
       </div>
-      <p className="text-xs text-bark/70">{REWARD_HINT[me.role === 'owl' ? 'owl' : 'student'][active]}</p>
+      {hint && <p className="text-xs text-bark/70">{hint}</p>}
       {state.sections.length > 0 && (
         <label className="block text-xs text-bark/60">
           Section (optional)
