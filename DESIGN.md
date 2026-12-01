@@ -1,0 +1,63 @@
+# Fat Bear Ed Stem — Design
+
+*Ask the beary best.* A class discussion board (like Ed Stem) where answering classmates' questions feeds your bear. Proof of concept / studying aid. Nothing here affects grades.
+
+## Concept
+
+- **Students** each get a **bear**. Answering questions and earning upvotes earns **fish**; asking questions earns **berries**. More food → fatter bear.
+- **Owls** (TAs and professors) moderate, endorse answers with a base score, and run bonus events.
+- Weight is derived directly from food: `weight = fish × LBS_PER_FISH + berries × LBS_PER_BERRY` (defaults 5 lbs and 1 lb, configurable per course).
+
+## Roles
+
+| Role | Can do |
+|---|---|
+| Student | Ask, answer, vote (not on own posts), post anonymously, view profiles |
+| Owl | Everything above, plus: delete/pin posts, give answers a 0–5 base score, create bonus events, see anonymous authors |
+
+## Earning rules
+
+| Action | Reward |
+|---|---|
+| Post a question | +1 berry (configurable) |
+| Someone upvotes your question | +1 berry (downvote: −1) |
+| Post an answer | +1 fish (configurable) |
+| Someone upvotes your answer | +1 fish (downvote: −1) |
+| Owl scores your answer 0–5 | +score fish (changes apply as the difference) |
+
+- No self-voting. A question starts with one upvote (the asker's own), which earns nothing.
+- Totals never go below 0.
+- **Bonus events** (e.g. "Finals eve: 2× fish") multiply anything earned while the event is active. A vote counts at the time it was cast, not when the post was written.
+- Anonymous posts hide the author from students but still earn food. Owls can always see who wrote them.
+
+## Bears
+
+Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in lbs: 20, 40, 70, 100, 150, 200, 300, 450, 600). Thresholds are configurable.
+
+## Screens
+
+1. **Sign in / join class**: email login plus a class join code.
+2. **Class feed**: questions sorted by new or top, with an "Ask" button.
+3. **Question page**: answers, voting, owl score badges, owl delete/pin.
+4. **Profile**: the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
+5. **Owl panel**: create and manage bonus events.
+
+## How it works
+
+- **React + TypeScript (Vite)** frontend, **Supabase** (Postgres, Auth, RLS) backend.
+- All food goes into one append-only **ledger** (`fish_events`). Weight is always computed from it, so events, audits, leaderboards and, later, decay are easy.
+- Database triggers write ledger rows when posts, votes and owl scores change, so the rules can't be bypassed from the client.
+- Anonymity is enforced in the database through a view that hides `author_id` from non-owls.
+
+## Out of scope (for now)
+
+Gemini grading, inactivity decay, rich text/LaTeX, owl progression, class zoo and leaderboard visuals, friend visits and quizzes, other food types, LMS/SSO integration.
+
+## Milestones
+
+1. Project scaffold, Supabase schema, auth, join code
+2. Posts, answers, voting
+3. Ledger triggers and bear weight
+4. Profile page with bear tiers
+5. Owl tools: base score, moderation, events
+6. Polish, seed data, demo

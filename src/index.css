@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-cream: #fbf6ee;
+  --color-sand: #f1e6d3;
+  --color-honey: #f2b94b;
+  --color-bark: #7a4a2b;
+  --color-bark-dark: #4a2c17;
+  --color-river: #3e7c9a;
+  --color-fish: #e9806e;
+  --color-moss: #5f7d4e;
+}
+
+body {
+  margin: 0;
+  background: var(--color-cream);
+  color: var(--color-bark-dark);
+  font-family: ui-rounded, 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}

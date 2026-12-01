@@ -1,0 +1,232 @@
+# CLAUDE.md — Fat Bear Ed Stem
+
+Everything needed to build this. A human-readable summary is in `DESIGN.md`. If the two disagree, this file is authoritative; update both.
+
+## What we're building
+
+Ed Stem–style Q&A board where students are incentivized to answer each other. Each student has a bear; answering and upvotes earn **fish**, asking earns **berries**; bear weight is derived from them. TAs/professors are **owls**. This is a **proof of concept and studying aid** — keep it simple, do not over-engineer, nothing affects grades.
+
+## Stack
+
+- Vite + React + TypeScript (strict), React Router, TanStack Query, Tailwind CSS
+- Supabase: Postgres, Auth (email/password), Row Level Security, optional Realtime
+- `@supabase/supabase-js`; Vitest for unit tests
+- Package manager: npm
+- Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` in `.env.local` (never commit; provide `.env.example`). Never use the service_role key in client code.
+
+## Commands (once scaffolded)
+
+```
+npm run dev        # vite dev server
+npm run build      # tsc -b && vite build
+npm run test       # vitest
+npm run lint
+npx supabase db push   # apply migrations (requires linked project)
+```
+
+## Repo layout
+
+```
+src/
+  lib/supabase.ts        # client singleton
+  lib/bear.ts            # pure functions: computeWeight, bearTier (unit tested)
+  lib/types.ts           # DB row types
+  features/auth/         # sign in/up, join-course
+  features/feed/         # question list, ask form
+  features/post/         # question page, answers, vote buttons
+  features/profile/      # bear display, stats
+  features/owl/          # events admin, score control
+  components/            # shared UI
+  assets/bears/          # bear-0.png … bear-9.png (static art per tier, transparent)
+supabase/migrations/     # SQL migrations (source of truth for schema)
+supabase/seed.sql        # demo class, users, posts
+```
+
+## Domain rules (authoritative)
+
+Constants live in `course_settings` (per course), with these defaults:
+
+| Setting | Default |
+|---|---|
+| `lbs_per_fish` | 5 |
+| `lbs_per_berry` | 1 |
+| `berries_per_question` | 1 |
+| `berries_per_question_upvote` | 1 |
+| `fish_per_answer` | 1 |
+| `fish_per_answer_upvote` | 1 |
+| `bear_tier_thresholds_lbs` | `{20,40,70,100,150,200,300,450,600}` (10 tiers, 0 = Hungry Cub … 9 = Fat Bear Champion; names in `src/lib/bear.ts`) |
+
+**Earning**
+- Post a question → asker +`berries_per_question` berries.
+- Upvote on a question → asker +`berries_per_question_upvote` berries; downvote → negative of that.
+- Post an answer → answerer +`fish_per_answer` fish.
+- Upvote on an answer → answerer +`fish_per_answer_upvote` fish; downvote → negative.
+- Owl sets `owl_score` (integer 0–5) on an answer → answerer gets `(new − old)` fish (old = 0 if unset). Re-scoring writes only the delta.
+- Deleting a post (owl) reverses nothing automatically in the prototype; just soft-delete (`deleted_at`) and hide it. Note this as a known simplification.
+
+**Voting**
+- One vote per (post, voter), value +1 or −1; changing or removing a vote writes a compensating ledger row.
+- No voting on your own post (enforced by RLS/check). The question's author vote is **not** stored; the UI displays question score as `1 + sum(votes)` to represent the implicit self-upvote.
+- Owls may vote like students.
+
+**Multipliers (events)**
+- `events(course_id, name, multiplier, starts_at, ends_at)`, created by owls. Multiplier applies to **fish and berries** earned while active.
+- Multiplier is determined at the time the ledger row is created (vote time, scoring time, post time). Compensating rows for reversed votes reuse the multiplier stored on the original row for that (post, voter) so reversals net to zero.
+- If events overlap, use the highest multiplier (not the product).
+
+**Totals and weight**
+- `fish_total = max(0, sum(fish amounts))`, `berry_total = max(0, sum(berry amounts))`, per (user, course).
+- `weight = fish_total * lbs_per_fish + berry_total * lbs_per_berry`.
+- Amounts are `numeric` (fractional values allowed for multipliers like 1.5).
+- Bear tier = number of thresholds ≤ weight.
+
+**Anonymity**
+- `posts.anonymous = true` hides the author from students. Enforce in the database, not just the UI: clients read posts through the `posts_public` view, which returns `author_id` / author name as NULL unless the viewer is the author or an owl. Do not grant `select` on the base `posts` table to students.
+- Anonymous posts still earn food. They are excluded from the public profile counts (questions asked / answers given); owls see everything.
+
+## Schema (write as migrations; this is the intended shape)
+
+```sql
+create type user_role as enum ('student', 'owl');
+create type post_kind as enum ('question', 'answer');
+
+create table profiles (
+  id uuid primary key references auth.users on delete cascade,
+  display_name text not null,
+  bear_name text not null default 'Bear',
+  created_at timestamptz not null default now()
+);
+
+create table courses (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  join_code text not null unique,        -- students join with this
+  owl_join_code text not null unique,    -- owls join with this
+  created_at timestamptz not null default now()
+);
+
+create table course_settings (
+  course_id uuid primary key references courses on delete cascade,
+  lbs_per_fish numeric not null default 5,
+  lbs_per_berry numeric not null default 1,
+  berries_per_question numeric not null default 1,
+  berries_per_question_upvote numeric not null default 1,
+  fish_per_answer numeric not null default 1,
+  fish_per_answer_upvote numeric not null default 1,
+  bear_tier_thresholds_lbs int[] not null default '{20,40,70,100,150,200,300,450,600}'
+);
+
+create table enrollments (
+  user_id uuid references profiles on delete cascade,
+  course_id uuid references courses on delete cascade,
+  role user_role not null default 'student',
+  primary key (user_id, course_id)
+);
+
+create table posts (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid not null references courses on delete cascade,
+  author_id uuid not null references profiles,
+  kind post_kind not null,
+  parent_id uuid references posts on delete cascade,  -- answers point at their question
+  title text,                                          -- questions only
+  body text not null,
+  anonymous boolean not null default false,
+  pinned boolean not null default false,
+  owl_score smallint check (owl_score between 0 and 5),  -- answers only
+  deleted_at timestamptz,
+  created_at timestamptz not null default now(),
+  check ((kind = 'question' and parent_id is null and title is not null)
+      or (kind = 'answer' and parent_id is not null))
+);
+
+create table votes (
+  post_id uuid references posts on delete cascade,
+  voter_id uuid references profiles on delete cascade,
+  value smallint not null check (value in (-1, 1)),
+  created_at timestamptz not null default now(),
+  primary key (post_id, voter_id)
+);
+
+create table events (
+  id uuid primary key default gen_random_uuid(),
+  course_id uuid not null references courses on delete cascade,
+  name text not null,
+  multiplier numeric not null check (multiplier >= 1),
+  starts_at timestamptz not null,
+  ends_at timestamptz not null check (ends_at > starts_at)
+);
+
+create type currency as enum ('fish', 'berry');
+
+create table fish_events (          -- append-only ledger; never update/delete
+  id bigint generated always as identity primary key,
+  course_id uuid not null references courses,
+  user_id uuid not null references profiles,   -- who receives the food
+  currency currency not null,
+  source text not null,   -- 'post_question' | 'post_answer' | 'vote' | 'owl_score'
+  amount numeric not null,                      -- already includes multiplier
+  multiplier numeric not null default 1,
+  post_id uuid references posts,
+  voter_id uuid references profiles,            -- for source = 'vote'
+  created_at timestamptz not null default now()
+);
+create index on fish_events (course_id, user_id);
+```
+
+**Views** (read via these)
+- `posts_public`: posts joined with author display name, author masked per the anonymity rule, plus `score` (question: `1 + sum(votes)`; answer: `sum(votes)`), excluding `deleted_at is not null`.
+- `bear_stats(user_id, course_id, fish_total, berry_total, weight_lbs, tier, questions_asked, answers_given)`: computed from `fish_events`, `course_settings` and non-anonymous, non-deleted posts. Owls get unmasked counts through an owl-only variant or a parameter-free `security_invoker` view plus RLS; keep it simple.
+
+**Triggers** (security definer functions, `set search_path = ''`)
+- `after insert on posts`: if question → ledger `berry` row (`post_question`); if answer → ledger `fish` row (`post_answer`). Look up the active multiplier at `now()`.
+- `after insert/update/delete on votes`: compute the delta (insert: `value`; update: `new − old`; delete: `−old`), pick the currency from the post kind, write one ledger row to the post author with `source='vote'`, `voter_id`, `post_id`. For updates and deletes use the stored multiplier from the latest prior row for that (post, voter); for inserts use the current active multiplier.
+- `after update of owl_score on posts`: only owls may change it (enforce in RLS/trigger); write a `fish` ledger row for `(new − coalesce(old,0))`.
+- `before insert on enrollments` / RPC `join_course(code)`: validates the join code; owl code → role `owl`, student code → `student`. Clients cannot insert enrollments directly.
+
+**RLS summary**
+- Users read/write only their own `profiles` row; display names are readable by classmates.
+- Content (`posts_public`, `votes` aggregates, `events`, `bear_stats`) is readable only by enrolled members of that course.
+- Students insert posts as themselves, in courses they're enrolled in. Deletion is owl-only in the prototype.
+- Votes: insert/update/delete only your own vote, not on your own post.
+- `fish_events` is read-only for clients (select only by course members); writes only via triggers.
+- `owl_score`, `pinned`, `deleted_at`, `events` writes: owls only.
+
+## UI notes
+
+- Routes: `/login`, `/join`, `/c/:courseId` (feed), `/c/:courseId/q/:postId`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events panel).
+- Feed: sort by newest or top score; pinned first; "Ask a question" with an anonymous checkbox.
+- Question page: answers sorted by score then owl score; vote arrows (disabled on own posts); owl-only score selector (0–5 fish icons), pin and delete.
+- Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
+- Show an active-event banner on the feed ("2× fish until Fri 11:59pm").
+- Keep styling plain and friendly. Bear art is the 10 provided PNG sprites (skinniest to fattest).
+
+## Testing and verification
+
+- Unit tests for `lib/bear.ts` (weight, tiers, floor at 0).
+- SQL behavior tests (in `supabase/tests/` or documented manual script) covering: question/answer food, vote change/retract nets to zero, self-vote rejected, overlapping events pick the max, owl re-score writes a delta, anonymity masking for students vs owls.
+- After UI work, run the dev server and click through the golden path (join → ask → answer from a second account → upvote → check weight) before reporting done.
+
+## Out of scope (do not build unless asked)
+
+Gemini grading, inactivity decay and scheduled jobs, rich text/LaTeX, owl progression, class zoo/leaderboard visuals, friend visits and quizzes, additional food types, SSO/LTI, `@brown.edu` allowlist (a signup trigger toggle may be added later).
+
+## Current status
+
+Baseline UI is done and runs on **in-memory demo data** (no Supabase yet): `src/lib/rules.ts` implements the earning rules as pure functions (mirrors the future DB triggers, unit-tested), `src/store/StoreProvider.tsx` is the swappable data layer, and a "Viewing as" switcher in the header stands in for auth. Login/join, Supabase migrations and the TanStack Query data layer are still to do (milestone 2 onward).
+
+## Milestones
+
+1. Scaffold (Vite/TS/Tailwind/Router/Query), Supabase client, `.env.example`
+2. Migrations: tables, RLS, `join_course` RPC, auth + join flow
+3. Posts, answers, voting UI and `posts_public`
+4. Ledger triggers, `bear_stats`, profile page with tiers
+5. Owl tools: score, pin/delete, events and banner
+6. Seed data, tests, README with Supabase setup steps
+
+## Working agreements
+
+- Prefer small, reviewable commits; do not create PRs unless asked.
+- Keep game constants in `course_settings`, never hardcoded in the UI.
+- Business rules go in the database (triggers/RLS), not only in the client.
+- Ask before adding dependencies beyond the stack above.
