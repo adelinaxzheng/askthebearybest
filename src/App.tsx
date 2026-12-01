@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { CourseLayout, RequireAuth, RootLayout } from './components/Layout'
-import { supabase } from './lib/supabase'
+import { supabase, supabaseConfigError } from './lib/supabase'
 import { BoardHome } from './pages/BoardHome'
 import { BoardLayout } from './pages/BoardLayout'
 import { HomePage } from './pages/HomePage'
@@ -22,7 +22,18 @@ function DataProvider({ children }: { children: ReactNode }) {
   return supabase ? <SupabaseProvider>{children}</SupabaseProvider> : <WorldProvider>{children}</WorldProvider>
 }
 
+/** Shown instead of the app when the Vercel/Vite env vars are present but unusable. */
+function ConfigError({ message }: { message: string }) {
+  return (
+    <div className="mx-auto max-w-xl px-4 py-16">
+      <h1 className="text-xl font-extrabold text-bark">Ask the Beary Best isn't set up correctly</h1>
+      <p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{message}</p>
+    </div>
+  )
+}
+
 export default function App() {
+  if (supabaseConfigError) return <ConfigError message={supabaseConfigError} />
   return (
     <QueryClientProvider client={queryClient}>
       <DataProvider>
