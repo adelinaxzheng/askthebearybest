@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, activeMultiplier, bearTier, owlLevel, pantryOf, totalsFor } from './bear'
+import { DEFAULT_SETTINGS, activeMultiplier, bearTier, earnedForPosting, owlLevel, pantryOf, totalsFor } from './bear'
 import * as rules from './rules'
 import { leaderboard, owlProgress, postScore, userStats } from './selectors'
 import type { State } from './types'
@@ -338,5 +338,19 @@ describe('owl progression', () => {
     expect(owlProgress(s, 'o')).toMatchObject({ answers: 2, level: 1, toNext: 2 })
     s = rules.deletePost(s, 'o', t2) // deleting the question hides the owl's answer too
     expect(owlProgress(s, 'o').answers).toBe(1)
+  })
+})
+
+describe('earnedForPosting (the "+1 berry" pop)', () => {
+  const s = { ...base(), events: [{ id: 'e', name: 'x', multiplier: 2, startsAt: 10, endsAt: 20 }] }
+  it('matches what the rules actually pay, with and without a bonus event', () => {
+    expect(earnedForPosting(s, 'question', 5)).toEqual({ fish: 0, berries: 1 })
+    expect(earnedForPosting(s, 'post', 5)).toEqual({ fish: 0, berries: 1 })
+    expect(earnedForPosting(s, 'answer', 5)).toEqual({ fish: 1, berries: 0 })
+    expect(earnedForPosting(s, 'question', 15)).toEqual({ fish: 0, berries: 2 })
+    expect(earnedForPosting(s, 'answer', 15)).toEqual({ fish: 2, berries: 0 })
+    // and the rules agree
+    const asked = rules.createPost(s, 'a', 'question', 't', 'b', false, 15)
+    expect(totalsFor(asked.ledger, 'a').berries).toBe(earnedForPosting(s, 'question', 15).berries)
   })
 })

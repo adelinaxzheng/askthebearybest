@@ -1,13 +1,16 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { earnedForPosting } from '../lib/bear'
 import { KIND_LABEL, REWARD_HINT } from '../lib/postKinds'
 import type { TopLevelKind } from '../lib/types'
+import { useFoodPop } from '../components/useFoodPop'
 import { useStore } from '../store/useStore'
 
 /** Composer shown in the right pane. */
 export function NewPostPage() {
   const { state, me, base, post } = useStore()
   const navigate = useNavigate()
+  const { announce } = useFoodPop()
   const [kind, setKind] = useState<TopLevelKind>('question')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -21,6 +24,7 @@ export function NewPostPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return // the body is optional
+    if (active !== 'announcement') announce(earnedForPosting(state, active, Date.now()))
     const id = await post(active, title.trim(), body.trim(), anon, sectionId || null)
     if (id) navigate(`${base}/p/${id}`)
   }

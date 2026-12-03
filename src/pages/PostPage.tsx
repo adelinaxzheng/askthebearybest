@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { FishIcon } from '../components/icons'
 import { VoteButtons } from '../components/VoteButtons'
 import { timeAgo } from '../lib/format'
+import { earnedForPosting } from '../lib/bear'
+import { useFoodPop } from '../components/useFoodPop'
 import { KIND_BADGE, KIND_LABEL, replyPrompt } from '../lib/postKinds'
 import { authorLabel, postScore, repliesFor, sectionName, userById } from '../lib/selectors'
 import type { Post } from '../lib/types'
@@ -162,6 +164,7 @@ export function PostPage() {
 
 function PostDetail({ postId }: { postId: string }) {
   const { state, me, base, reply, edit, setSection } = useStore()
+  const { announce } = useFoodPop()
   const [body, setBody] = useState('')
   const [anon, setAnon] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -197,6 +200,7 @@ function PostDetail({ postId }: { postId: string }) {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!body.trim()) return
+    if (isQuestion && !ownThread) announce(earnedForPosting(state, 'answer', Date.now())) // answering your own question earns nothing
     reply(q.id, body.trim(), anon)
     setBody('')
     setAnon(false)

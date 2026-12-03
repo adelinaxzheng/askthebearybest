@@ -87,6 +87,22 @@ export function bearTier(weightLbs: number, thresholds: number[]): number {
   return thresholds.filter((t) => t <= weightLbs).length
 }
 
+/**
+ * What starting a question / a general post (berries) or answering someone else's question (fish)
+ * is expected to earn right now, bonus events included. Mirrors the database; used only for the
+ * "+1 berry" pop, which shows what the pantry actually gained.
+ */
+export function earnedForPosting(
+  s: { settings: Settings; events: GameEvent[] },
+  what: 'question' | 'post' | 'answer',
+  now: number,
+): Totals {
+  const m = activeMultiplier(s.events, now)
+  if (what === 'question') return { fish: 0, berries: s.settings.berriesPerQuestion * m }
+  if (what === 'post') return { fish: 0, berries: s.settings.berriesPerPost * m }
+  return { fish: s.settings.fishPerAnswer * m, berries: 0 }
+}
+
 /** Highest multiplier among events active at `now`; 1 if none. */
 export function activeMultiplier(events: GameEvent[], now: number): number {
   return events

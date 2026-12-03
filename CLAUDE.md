@@ -113,6 +113,7 @@ Constants live in `course_settings` (per course), with these defaults:
 - Amounts are `numeric` (fractional values allowed for multipliers like 1.5).
 - Animation (front-end only, no library; Web Animations API in `src/components/BearCard.tsx`): the pantry drops at once, up to ten fish/berry icons fly in an arc from the pantry counters to the bear's mouth (staggered), the bear chomps, the weight counts up as the food lands, and the bear pops when it reaches a new tier. `prefers-reduced-motion` skips the flying and the bounce.
 - A count of unfed food shows on the profile tab (head icon) and on each class card on the home screen.
+- **"+N berries / +N fish" pop** (`src/components/FoodPop.tsx`, hosted in `CourseShell`): after you start a question or general post (berries) or answer someone else's question (fish), a small chip floats up and fades. A page calls `announce(earnedForPosting(...))` just before posting; the host then shows the smaller of the expected amount (settings x active event multiplier) and what the pantry actually gained, so it never claims food the server didn't give (nothing shows for comments, replies, answering your own question, or when the database hasn't been upgraded). Feeding and other pantry changes don't trigger it. Reduced motion: a plain fade.
 
 **Owl progression** (TAs and professors)
 - Owls level up through ten owls, from Baby Owl to Wise Old Owl (names in `OWL_NAMES`, `src/lib/bear.ts`; pictures `src/assets/owls/owl-0.png` … `owl-9.png`, a plain owl icon stands in until a level's picture exists).

@@ -5,6 +5,7 @@ import { CourseProvider } from '../store/CourseProvider'
 import { useStore } from '../store/useStore'
 import { useAuth } from '../store/useAuth'
 import { useDirectory } from '../store/useDirectory'
+import { FoodPopProvider } from './FoodPop'
 import { GearIcon, HeadIcon, HomeIcon, OwlBadge } from './icons'
 
 /** App-wide chrome: home icon + brand (links to the class list) and who's signed in. */
@@ -136,7 +137,9 @@ function CourseShell() {
           {e.name}: {fmt(e.multiplier)}x fish and berries for the next {timeLeft(e.endsAt, now)}
         </div>
       ))}
-      <Outlet />
+      <FoodPopProvider>
+        <Outlet />
+      </FoodPopProvider>
     </div>
   )
 }
