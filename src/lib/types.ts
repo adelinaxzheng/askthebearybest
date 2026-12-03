@@ -69,6 +69,8 @@ export interface Settings {
   lbsPerBerry: number
   berriesPerQuestion: number
   berriesPerQuestionUpvote: number
+  /** Berries for starting a general post (like berriesPerQuestion for a question). */
+  berriesPerPost: number
   fishPerAnswer: number
   fishPerAnswerUpvote: number
   /** Weight (lbs) at which each next bear tier starts. Tier = count of thresholds <= weight. */

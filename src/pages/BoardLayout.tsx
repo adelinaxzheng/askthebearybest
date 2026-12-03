@@ -150,7 +150,7 @@ export function BoardLayout() {
                     {sec && <span className="rounded-full bg-river/10 px-2 py-0.5 normal-case text-river">{sec}</span>}
                   </div>
                   <p className="mt-1 line-clamp-1 font-bold text-bark">{t.title}</p>
-                  <p className="line-clamp-1 text-xs text-bark-dark/70">{t.body}</p>
+                  {t.body && <p className="line-clamp-1 text-xs text-bark-dark/70">{t.body}</p>}
                   <p className="mt-1 flex items-center gap-2 text-[11px] text-bark/60">
                     <span className="truncate">{authorLabel(state, t, me)} · {timeAgo(t.createdAt)}</span>
                     {!announcement && <span className="ml-auto whitespace-nowrap">▲ {postScore(state, t)}</span>}

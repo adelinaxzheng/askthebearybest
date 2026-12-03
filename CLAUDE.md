@@ -25,7 +25,7 @@ supabase/tests/run_tests.sh      # rebuild a scratch local Postgres and run the 
 supabase/tests/backfill_test.sh  # prove the feeding migration is safe on a database that already has data
 ```
 
-Applying the database: paste each file in `supabase/migrations/` in filename order (init, join-code, feeding, owl-levels), then `supabase/seed.sql`, into the Supabase SQL Editor. Optional demo data: `supabase/seed_demo_students.sql` (three placeholder students at different weights; needs the feeding migration). The owner applies SQL by hand (the app only has the publishable key), so every schema change must be a NEW numbered migration file that is safe to run on the live database; tell the owner which file to run.
+Applying the database: paste each file in `supabase/migrations/` in filename order (init, join-code, feeding, owl-levels, post-berry-optional-body), then `supabase/seed.sql`, into the Supabase SQL Editor. Optional demo data: `supabase/seed_demo_students.sql` (three placeholder students at different weights; needs the feeding migration). The owner applies SQL by hand (the app only has the publishable key), so every schema change must be a NEW numbered migration file that is safe to run on the live database; tell the owner which file to run.
 
 ## Repo layout
 
@@ -66,13 +66,15 @@ Constants live in `course_settings` (per course), with these defaults:
 | `lbs_per_berry` | 1 |
 | `berries_per_question` | 1 |
 | `berries_per_question_upvote` | 1 |
+| `berries_per_post` | 1 |
 | `fish_per_answer` | 1 |
 | `fish_per_answer_upvote` | 1 |
 | `bear_tier_thresholds_lbs` | `{20,40,70,100,150,200,300,450,600}` (10 tiers, 0 = Hungry Cub … 9 = Fat Bear Champion; names in `src/lib/bear.ts`) |
 
 **Post types**
 - `question`: replies are `answer`s. Earns food (below); can be owl-scored.
-- `post` (general discussion): replies are `comment`s. Earns **no** food (posts, comments or votes), so chat can't be farmed. Votes still sort the feed.
+- `post` (general discussion): replies are `comment`s. Starting one earns **1 berry** (`berries_per_post`, same multiplier rules as a question); its comments and votes earn nothing. Votes still sort the feed. (A berry per post can be farmed by posting a lot; if that happens, add a daily cap.)
+- **A title is all a top-level post needs.** The body (details) is optional for questions, general posts and announcements; it is stored as an empty string. An author may also empty it when revising. Answers, comments and replies still need text.
 - `announcement`: **owl-only** to create, never anonymous, created pinned, **no replies, no votes**.
 - A reply's kind is derived from its parent, never chosen by the client (trigger/RLS): under a `question` → `answer`; under a `post` → `comment`; under an `answer` or `comment` → `reply`. Threads are **one level deep**: replies take no further replies (the UI attaches a reply-to-a-reply to the same answer/comment). `reply`s earn **no** food and take **no** votes.
 - **Answering your own question earns no fish** (no free food), though it's allowed. Owls can still score it.
@@ -84,7 +86,7 @@ Constants live in `course_settings` (per course), with these defaults:
 - Per-kind food rewards are expected to be tuned later, keep them in `course_settings`.
 
 **Earning** (all of this fills the pantry; see Feeding below)
-- Post a question → asker +`berries_per_question` berries.
+- Post a question → asker +`berries_per_question` berries. Post a general post → +`berries_per_post` berries. (Announcements earn nothing.)
 - Upvote on a question → asker +`berries_per_question_upvote` berries; downvote → negative of that.
 - Post an answer → answerer +`fish_per_answer` fish.
 - Upvote on an answer → answerer +`fish_per_answer_upvote` fish; downvote → negative.
@@ -143,7 +145,7 @@ Do not duplicate the SQL here; read the migration. Tested by `supabase/tests/beh
 
 - Routes: `/login` (sign in / create account), `/` (home: my classes + join form), `/c/:courseId` (Feed, split view), `/c/:courseId/new`, `/c/:courseId/p/:postId`, `/c/:courseId/leaderboard`, `/c/:courseId/u/:userId` (profile), `/c/:courseId/owl` (owl-only events and sections panel).
 - **Class tab bar:** `Feed` | `Leaderboard` | a head icon (my profile, aria-label "My profile"), plus, for owls only, a gear icon (aria-label "Owl panel") after them. Feed stays active on the list, a selected post and the composer. The first tab was previously called "Board"; always call it **Feed** in the UI.
-- **The Feed is a split view like Ed** (`src/pages/BoardLayout.tsx`): on the left a scrollable post list with search, type tabs (All / Questions / Posts / Announcements), a section filter, sort (newest/top), an "Unanswered" toggle and Clear; on the right the selected post (`/c/:courseId/p/:postId`), the composer (`/c/:courseId/new`) or, with nothing selected, a welcome pane with the viewer's bear. Pinned first; list rows show kind and section badges, title, snippet, author/time, score and answer count; the selected row is highlighted. Filters persist while moving between posts. On phones only one pane shows at a time (list, then post with a "← Back to posts" link). The composer has a type picker (Announcement only for owls), an optional section, and an anonymous checkbox (hidden for announcements); submitting opens the new post. Announcements are highlighted and have no vote buttons.
+- **The Feed is a split view like Ed** (`src/pages/BoardLayout.tsx`): on the left a scrollable post list with search, type tabs (All / Questions / Posts / Announcements), a section filter, sort (newest/top), an "Unanswered" toggle and Clear; on the right the selected post (`/c/:courseId/p/:postId`), the composer (`/c/:courseId/new`) or, with nothing selected, a welcome pane with the viewer's bear. Pinned first; list rows show kind and section badges, title, snippet, author/time, score and answer count; the selected row is highlighted. Filters persist while moving between posts. On phones only one pane shows at a time (list, then post with a "← Back to posts" link). The composer has a type picker (Announcement only for owls), an optional section, a required title, an **optional** body and an anonymous checkbox (hidden for announcements); the submit button just says "Post"; submitting opens the new post. Announcements are highlighted and have no vote buttons.
 - **Leaderboard** (`src/pages/LeaderboardPage.tsx`, `leaderboard()` in `src/lib/selectors.ts`): per-class table of every **student** (owls have no bears, so they aren't listed) with rank, student name, bear name (with a small bear image for their tier) and bear weight, heaviest first; ties share a rank (1, 2, 2, 4) and break by name; all-time weight only; the viewer's row is highlighted with a "You" tag; names link to that student's profile. Everyone's weight is shown, including for students who post anonymously (anonymity only hides authorship of posts). In Supabase, read it from `bear_stats` joined with `enrollments` (student role, `bear_name`) and `profiles.display_name`, readable by course members.
 - Owl panel also manages **Sections** (add, rename, delete with thread counts).
 - Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons, hidden for owl-written answers); general posts list comments; announcements have no replies. Each answer/comment has a **Reply** link that opens an inline form and shows replies nested underneath. Vote arrows disabled on own posts; owls get pin and delete.
@@ -165,7 +167,7 @@ Gemini grading, inactivity decay and scheduled jobs (weight loss would apply to 
 
 ## Current status
 
-Live and verified against the real Supabase project: sign-up/sign-in, joining EDUC 1485, posting, voting, owl tools, events, sections and the access rules (the check suite passed). Added since, tested locally and in the browser (demo mode) but **not yet applied to the live database**: the feeding migration (`20261203000000_feeding.sql`) and the owl-levels migration (`20261203000001_owl_levels.sql`). Until the owner runs them, the deployed site keeps working in its old way (see "Deploys can run ahead of the SQL"). Owl pictures are pending (the owner's sprite sheet needs to be uploaded as a file).
+Live and verified against the real Supabase project: sign-up/sign-in, joining EDUC 1485, posting, voting, owl tools, events, sections and the access rules (the check suite passed). Feeding and owl levels (migrations `20261203000000_feeding.sql`, `20261203000001_owl_levels.sql`) have been applied to the live database by the owner. The optional-body and berry-for-a-general-post change is `20261203000002_post_berry_optional_body.sql`: until the owner runs it, the live database still rejects an empty body and gives no berry for a general post (see "Deploys can run ahead of the SQL"). Owl pictures are pending (the owner's sprite sheet needs to be uploaded as a file).
 
 ## Milestones
 

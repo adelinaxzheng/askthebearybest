@@ -14,7 +14,7 @@ function pushLedger(s: State, e: NewEntry): State {
 const isOwl = (s: State, userId: string) => s.users.find((u) => u.id === userId)?.role === 'owl'
 
 /**
- * Start a thread. Questions earn berries; general posts and announcements earn nothing.
+ * Start a thread. Questions and general posts earn berries; announcements earn nothing.
  * Announcements are owl-only, never anonymous, and start pinned.
  */
 export function createPost(
@@ -44,13 +44,13 @@ export function createPost(
     sectionId: s.sections.some((x) => x.id === sectionId) ? sectionId : null,
   }
   const next: State = { ...s, nextId: s.nextId + 1, posts: [...s.posts, post] }
-  if (kind !== 'question') return next
+  if (kind === 'announcement') return next // announcements earn nothing
   const m = activeMultiplier(s.events, now)
   return pushLedger(next, {
     userId: authorId,
     currency: 'berry',
     source: 'post_question',
-    amount: s.settings.berriesPerQuestion * m,
+    amount: (kind === 'question' ? s.settings.berriesPerQuestion : s.settings.berriesPerPost) * m,
     multiplier: m,
     postId: id,
     createdAt: now,
@@ -120,8 +120,9 @@ export function editPost(
   now: number,
 ): State {
   const post = s.posts.find((p) => p.id === postId)
-  if (!post || post.deleted || post.authorId !== userId || !body.trim()) return s
+  if (!post || post.deleted || post.authorId !== userId) return s
   const topLevel = post.parentId === null
+  if (!topLevel && !body.trim()) return s // a top-level post may lose its body, a reply may not
   if (topLevel && title !== undefined && !title.trim()) return s
   return {
     ...s,

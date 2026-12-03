@@ -92,14 +92,31 @@ describe('post types', () => {
     expect(s.votes).toHaveLength(0)
     expect(s.ledger).toHaveLength(0)
   })
-  it('general posts and their comments earn no food, even when voted on', () => {
+  it('a general post earns one berry; its comments and votes earn nothing', () => {
     let s = rules.createPost(base(), 'a', 'post', 't', 'b', false, 0)
+    expect(s.ledger).toHaveLength(1)
+    expect(s.ledger[0]).toMatchObject({ userId: 'a', currency: 'berry', amount: 1 })
     s = rules.createReply(s, 'b', s.posts[0].id, 'hi', false, 1)
     expect(s.posts[1].kind).toBe('comment')
     s = rules.castVote(s, 'b', s.posts[0].id, 1, 2)
     s = rules.castVote(s, 'a', s.posts[1].id, 1, 2)
     expect(s.votes).toHaveLength(2)
-    expect(s.ledger).toHaveLength(0)
+    expect(s.ledger).toHaveLength(1) // still just the berry for posting
+    expect(totalsFor(s.ledger, 'b')).toEqual({ fish: 0, berries: 0 })
+  })
+  it('the berries for a general post follow the setting and a bonus event', () => {
+    const s0 = { ...base(), settings: { ...DEFAULT_SETTINGS, berriesPerPost: 3 }, events: [{ id: 'e', name: 'x', multiplier: 2, startsAt: 0, endsAt: 10 }] }
+    const s = rules.createPost(s0, 'a', 'post', 't', 'b', false, 5)
+    expect(totalsFor(s.ledger, 'a').berries).toBe(6)
+  })
+  it('a title is all a top-level post needs; the body can be empty or emptied later', () => {
+    let s = rules.createPost(base(), 'a', 'post', 'Just a title', '', false, 0)
+    expect(s.posts[0]).toMatchObject({ title: 'Just a title', body: '' })
+    s = rules.editPost(s, 'a', s.posts[0].id, 'now with details', undefined, 1)
+    s = rules.editPost(s, 'a', s.posts[0].id, '', undefined, 2)
+    expect(s.posts[0].body).toBe('')
+    s = rules.createReply(s, 'b', s.posts[0].id, 'hello', false, 3)
+    expect(rules.editPost(s, 'b', s.posts[1].id, '  ', undefined, 4)).toBe(s) // a reply still needs text
   })
   it('owls can pin any top-level thread', () => {
     let s = rules.createPost(base(), 'a', 'post', 't', 'b', false, 0)
@@ -160,7 +177,6 @@ describe('replies, revising and owl scoring', () => {
   it('only the author can revise, and edits are stamped', () => {
     const s0 = q()
     expect(rules.editPost(s0, 'b', 'p1', 'hax', 'hax', 5)).toBe(s0)
-    expect(rules.editPost(s0, 'a', 'p1', '   ', undefined, 5)).toBe(s0)
     const s = rules.editPost(s0, 'a', 'p1', ' better body ', 'better title', 5)
     expect(s.posts[0]).toMatchObject({ body: 'better body', title: 'better title', editedAt: 5 })
   })

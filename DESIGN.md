@@ -26,7 +26,7 @@ TAs and professors have no bear, but they progress too: every **2 answers** to o
 | Type | Who | Replies | Earns food? |
 |---|---|---|---|
 | Question | Anyone | Answers | Yes (berries for asking; fish for answers and upvotes; none for answering your own question) |
-| Post (general) | Anyone | Comments | No, just for chatting |
+| Post (general) | Anyone | Comments | 1 berry for posting; comments and votes earn nothing |
 | Announcement | Owls only | None | No; pinned to the top |
 
 Every answer and comment can be replied to (replies are nested one level, earn nothing and aren't voted on). Authors can revise their own question or post. Owls set up **sections** (like Ed categories) and posts can be tagged with one; the board filters by type, section, unanswered and search.
@@ -36,6 +36,7 @@ Every answer and comment can be replied to (replies are nested one level, earn n
 | Action | Reward |
 |---|---|
 | Post a question | +1 berry (configurable) |
+| Post a general post | +1 berry (configurable) |
 | Someone upvotes your question | +1 berry (downvote: −1) |
 | Post an answer | +1 fish (configurable) |
 | Someone upvotes your answer | +1 fish (downvote: −1) |

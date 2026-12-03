@@ -20,7 +20,7 @@ export function NewPostPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !body.trim()) return
+    if (!title.trim()) return // the body is optional
     const id = await post(active, title.trim(), body.trim(), anon, sectionId || null)
     if (id) navigate(`${base}/p/${id}`)
   }
@@ -87,7 +87,7 @@ export function NewPostPage() {
           </label>
         )}
         <button className="rounded-full bg-honey px-4 py-1.5 text-sm font-bold text-bark-dark hover:brightness-95">
-          Post {KIND_LABEL[active].toLowerCase()}
+          Post
         </button>
       </div>
     </form>

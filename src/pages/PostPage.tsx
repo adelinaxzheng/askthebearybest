@@ -243,7 +243,7 @@ function PostDetail({ postId }: { postId: string }) {
           ) : (
             <>
               <h1 className="mt-1 text-xl font-extrabold text-bark">{q.title}</h1>
-              <p className="mt-2 whitespace-pre-wrap">{q.body}</p>
+              {q.body && <p className="mt-2 whitespace-pre-wrap">{q.body}</p>}
             </>
           )}
           <p className="mt-3 flex flex-wrap items-center gap-x-3 text-xs text-bark/60">

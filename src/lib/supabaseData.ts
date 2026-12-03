@@ -31,6 +31,7 @@ export interface SettingsRow {
   lbs_per_berry: Num
   berries_per_question: Num
   berries_per_question_upvote: Num
+  berries_per_post?: Num // absent until the post-berry migration is applied
   fish_per_answer: Num
   fish_per_answer_upvote: Num
   bear_tier_thresholds_lbs: number[]
@@ -110,6 +111,7 @@ export function buildClassState(r: ClassRows): State {
     lbsPerBerry: Number(st.lbs_per_berry),
     berriesPerQuestion: Number(st.berries_per_question),
     berriesPerQuestionUpvote: Number(st.berries_per_question_upvote),
+    berriesPerPost: Number(st.berries_per_post ?? 1),
     fishPerAnswer: Number(st.fish_per_answer),
     fishPerAnswerUpvote: Number(st.fish_per_answer_upvote),
     bearTierThresholdsLbs: st.bear_tier_thresholds_lbs.map(Number),

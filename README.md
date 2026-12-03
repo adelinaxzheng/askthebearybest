@@ -17,7 +17,7 @@ With no Supabase keys the app runs on in-memory sample data (use the **Viewing a
 
 1. Create a project at supabase.com.
 2. **Authentication → Providers → Email:** turn **off** "Confirm email". (People sign up with a username and password; no emails are sent.)
-3. **SQL Editor:** paste and run each file in `supabase/migrations/` in order (`init`, `join_code_forgiving`, `feeding`, `owl_levels`), then `supabase/seed.sql`. Optional: `supabase/seed_demo_students.sql` adds three placeholder students with bears of different sizes. This creates the tables, access rules, game logic and the demo class **EDUC 1485** (student code `EDUC1485`, owl code `EDUC1485-OWL`; case, spaces and hyphens are ignored, so `EDUC-1485` works too; change the owl code before sharing widely).
+3. **SQL Editor:** paste and run each file in `supabase/migrations/` in order (`init`, `join_code_forgiving`, `feeding`, `owl_levels`, `post_berry_optional_body`), then `supabase/seed.sql`. Optional: `supabase/seed_demo_students.sql` adds three placeholder students with bears of different sizes. This creates the tables, access rules, game logic and the demo class **EDUC 1485** (student code `EDUC1485`, owl code `EDUC1485-OWL`; case, spaces and hyphens are ignored, so `EDUC-1485` works too; change the owl code before sharing widely).
 4. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key (**Project Settings → API**).
 
 The SQL is covered by tests that run on a local Postgres: `supabase/tests/run_tests.sh` (and `backfill_test.sh` for the feeding upgrade).

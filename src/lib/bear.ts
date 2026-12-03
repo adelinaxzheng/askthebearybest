@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lbsPerBerry: 1,
   berriesPerQuestion: 1,
   berriesPerQuestionUpvote: 1,
+  berriesPerPost: 1,
   fishPerAnswer: 1,
   fishPerAnswerUpvote: 1,
   bearTierThresholdsLbs: [20, 40, 70, 100, 150, 200, 300, 450, 600],

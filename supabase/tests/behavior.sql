@@ -135,7 +135,24 @@ begin
   select author_id into v from public.posts_public where id = q;
   assert v = maya, 'owls see anonymous authors';
   perform t.reset();
-  assert t.berries(sam) = 0, 'general posts earn nothing';
+  assert t.berries(sam) = 1, 'a general post earns a berry';
+
+  ---------------------------------------------------------------- posts without a body
+  perform t.as_user(alex);
+  declare nb uuid; nb2 uuid; before_b numeric; begin
+    perform t.reset(); before_b := t.berries(alex); perform t.as_user(alex);
+    nb := public.create_post(cid, 'post', 'Title only', '', false, null);
+    nb2 := public.create_post(cid, 'question', 'Question with no details', null, false, null);
+    assert (select body from public.posts_public where id = nb) = '' and (select body from public.posts_public where id = nb2) = '', 'the body is optional';
+    perform t.fails(format($q$select public.create_post(%L, 'post', '  ', 'has a body')$q$, cid), 'title is required');
+    perform t.reset();
+    assert t.berries(alex) = before_b + 2, 'a general post and a question each earn a berry';
+    perform t.as_user(riley);
+    perform public.delete_post(nb); perform public.delete_post(nb2);
+    perform t.reset();
+    update public.fish_events set amount = 0 where user_id = alex and post_id in (nb, nb2);   -- keep later totals as they were
+  end;
+  perform t.reset();
 
   ---------------------------------------------------------------- replies
   perform t.as_user(sam);
@@ -184,7 +201,7 @@ begin
   perform t.as_user(alex);
   perform public.vote_step(post1, 1);
   perform t.reset();
-  assert t.berries(sam) = 0 and t.fish(sam) = 2, 'votes on general posts earn nothing';
+  assert t.berries(sam) = 1 and t.fish(sam) = 2, 'votes on general posts earn nothing (only the berry for posting)';
   assert (select count(*) from public.votes where post_id = post1) = 1, 'but the vote is stored';
 
   ---------------------------------------------------------------- events and multipliers
@@ -248,8 +265,10 @@ begin
   assert (select title || '|' || body from public.posts_public where id = q) = 'New title|new details', 'the author can revise';
   assert (select edited_at is not null from public.posts_public where id = q), 'edits are stamped';
   perform t.fails(format($q$select public.edit_post(%L, 'x', '  ')$q$, q), 'title');
-  perform t.fails(format($q$select public.edit_post(%L, '  ', null)$q$, q), 'Write something');
+  perform public.edit_post(q, '   ', null);
+  assert (select body from public.posts_public where id = q) = '', 'a top-level post can lose its body';
   perform t.as_user(sam);
+  perform t.fails(format($q$select public.edit_post(%L, '  ', null)$q$, a_sam), 'Write something');   -- an answer cannot be emptied
   perform public.edit_post(a_sam, 'better answer', 'ignored title');
   assert (select title is null and body = 'better answer' from public.posts_public where id = a_sam), 'answers have no title';
 
