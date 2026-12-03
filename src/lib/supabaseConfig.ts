@@ -12,13 +12,13 @@ const unquote = (v: string) => v.replace(/^(["'`])([\s\S]*)\1$/, '$2')
  * part of a real URL or key, so strip it (it would otherwise make the browser throw
  * "Failed to execute 'set' on 'Headers': Invalid value" on every request).
  */
+// Built from strings so the escapes stay escapes in the source and in the bundled output
+// (a literal invisible character in a script breaks if a host serves it without UTF-8).
+const DASHES = new RegExp('[\\u2010-\\u2015\\u2212]', 'g')
+const INVISIBLE = new RegExp('[\\s\\u200b-\\u200d\\u2060\\ufeff]', 'g')
+
 const tidy = (v: string | undefined) =>
-  unquote(
-    unquote((v ?? '').trim())
-      .replace(/[‐-―−]/g, '-')
-      .replace(/[\s​-‍⁠﻿]/g, '')
-      .replace(/^>+/, ''),
-  )
+  unquote(unquote((v ?? '').trim()).replace(DASHES, '-').replace(INVISIBLE, '').replace(/^>+/, ''))
 
 /** Name the first few characters that can't appear in a header, without echoing the key. */
 const describeBadChars = (v: string) =>
