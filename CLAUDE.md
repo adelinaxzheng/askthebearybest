@@ -43,7 +43,7 @@ src/
   components/            # Layout (header, tabs, route guards), BearImage, VoteButtons, ...
   pages/                 # Login, Home, BoardLayout (split Feed), PostPage, NewPostPage, Leaderboard, Profile, Owl
   assets/bears/          # bear-0.png … bear-9.png (static art per tier, transparent)
-  assets/owls/           # owl-0.png … owl-9.png (one per owl level; icon fallback until present)
+  assets/owls/           # owl-0.png … owl-9.png (one per owl level; icon fallback if one is missing) + the source sheet
 supabase/migrations/     # the schema, access rules and game logic (authoritative)
 supabase/seed.sql        # the EDUC 1485 demo class and its sections
 supabase/tests/          # local Postgres stub + behavior tests (never run on Supabase)
@@ -167,14 +167,14 @@ Gemini grading, inactivity decay and scheduled jobs (weight loss would apply to 
 
 ## Current status
 
-Live and verified against the real Supabase project: sign-up/sign-in, joining EDUC 1485, posting, voting, owl tools, events, sections and the access rules (the check suite passed). Feeding and owl levels (migrations `20261203000000_feeding.sql`, `20261203000001_owl_levels.sql`) have been applied to the live database by the owner. The optional-body and berry-for-a-general-post change is `20261203000002_post_berry_optional_body.sql`: until the owner runs it, the live database still rejects an empty body and gives no berry for a general post (see "Deploys can run ahead of the SQL"). Owl pictures are pending (the owner's sprite sheet needs to be uploaded as a file).
+Live and verified against the real Supabase project: sign-up/sign-in, joining EDUC 1485, posting, voting, owl tools, events, sections and the access rules (the check suite passed). Feeding and owl levels (migrations `20261203000000_feeding.sql`, `20261203000001_owl_levels.sql`) have been applied to the live database by the owner. The optional-body and berry-for-a-general-post change is `20261203000002_post_berry_optional_body.sql`: until the owner runs it, the live database still rejects an empty body and gives no berry for a general post (see "Deploys can run ahead of the SQL"). Owl pictures are done: `src/assets/owls/owl-0.png` … `owl-9.png` (140x200 canvases, bottom-aligned) were sliced from the owner's uploaded 2x5 sprite sheet, kept as `src/assets/owls/owls-sheet.png`.
 
 ## Milestones
 
 1. Scaffold, UI, post types, replies, sections, split Feed, leaderboard, multi-class home (done)
 2. Supabase schema, functions, tests, login, data layer; deployed on Vercel and verified live (done)
-3. Feeding (pantry, feed buttons, animation) and owl progression (code done; SQL to apply on the live project)
-4. Owl sprite pictures (`src/assets/owls/owl-0.png` … `owl-9.png`; slice the 2x5 sprite sheet the way the bears were)
+3. Feeding (pantry, feed buttons, animation) and owl progression (done and applied)
+4. Owl sprite pictures (done)
 5. Later: class creation in-app, password reset (needs real emails), realtime instead of polling, edit answers/replies, Gemini grading, inactivity decay
 
 ## Working agreements

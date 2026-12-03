@@ -239,7 +239,7 @@ function OwlCard({ user }: { user: User }) {
     <div className="rounded-2xl border border-sand bg-white p-4 shadow-sm">
       <div className="flex justify-center rounded-xl bg-gradient-to-b from-indigo-100 to-amber-50 pt-3">
         <div ref={imageRef} style={{ transformOrigin: '50% 90%' }}>
-          <OwlImage level={progress.level} size={150} />
+          <OwlImage level={progress.level} size={118} />
         </div>
       </div>
       <div className="mt-3 text-center">

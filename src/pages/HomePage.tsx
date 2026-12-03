@@ -48,7 +48,7 @@ export function HomePage() {
                 className="flex h-full gap-4 rounded-2xl border border-sand bg-white p-4 shadow-sm transition hover:border-honey hover:shadow"
               >
                 <div className="grid w-28 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-sky-100 to-emerald-100">
-                  {role === 'owl' ? <OwlImage level={owlLevel} size={104} /> : <BearImage tier={tier} size={104} />}
+                  {role === 'owl' ? <OwlImage level={owlLevel} size={78} /> : <BearImage tier={tier} size={104} />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="font-extrabold text-bark">{course.name}</h2>
