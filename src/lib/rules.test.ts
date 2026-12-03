@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, activeMultiplier, bearTier, totalsFor } from './bear'
+import { DEFAULT_SETTINGS, activeMultiplier, bearTier, owlLevel, pantryOf, totalsFor } from './bear'
 import * as rules from './rules'
-import { leaderboard, postScore } from './selectors'
+import { leaderboard, owlProgress, postScore, userStats } from './selectors'
 import type { State } from './types'
 
 const base = (): State => ({
@@ -15,6 +15,8 @@ const base = (): State => ({
   events: [],
   sections: [],
   ledger: [],
+  fed: {},
+  feeding: true,
   settings: DEFAULT_SETTINGS,
   nextId: 1,
 })
@@ -232,7 +234,12 @@ describe('leaderboard', () => {
     const grant = (userId: string, amount: number) => ({
       id: `l-${userId}`, userId, currency: 'fish' as const, source: 'seed' as const, amount, multiplier: 1, createdAt: 0,
     })
-    const s: State = { ...base(), users, ledger: [grant('a', 10), grant('b', 4), grant('c', 4), grant('o', 99)] }
+    const s: State = {
+      ...base(),
+      users,
+      ledger: [grant('a', 10), grant('b', 4), grant('c', 4), grant('o', 99)],
+      fed: { a: { fish: 10, berries: 0 }, b: { fish: 4, berries: 0 }, c: { fish: 4, berries: 0 } }, // weight follows what was FED
+    }
     const rows = leaderboard(s, users[4])
     expect(rows.map((r) => [r.name, r.rank, r.weight])).toEqual([
       ['Ann', 1, 50],
@@ -241,5 +248,79 @@ describe('leaderboard', () => {
       ['Dee', 4, 0],
     ])
     expect(rows.map((r) => r.bearName)).toEqual(['Acorn', 'Bun', 'Chip', 'Dot'])
+  })
+})
+
+describe('feeding', () => {
+  const earnedState = () => {
+    let s = rules.createPost(base(), 'a', 'question', 't', 'b', false, 0) // a: 1 berry
+    s = rules.createReply(s, 'b', 'p1', 'x', false, 1) // b: 1 fish
+    s = rules.castVote(s, 'a', s.posts[1].id, 1, 2) // b: +1 fish
+    return s
+  }
+
+  it('earning fills the pantry but does not move the bear until it is fed', () => {
+    const s = earnedState()
+    expect(pantryOf(s.ledger, s.fed, 'b')).toEqual({ fish: 2, berries: 0 })
+    expect(userStats(s, 'b', s.users[0]).weight).toBe(0)
+  })
+
+  it('feeds one fish, one berry, or everything, and weight follows what was fed', () => {
+    let s = earnedState()
+    s = rules.feedBear(s, 'b', 'fish')
+    expect(pantryOf(s.ledger, s.fed, 'b').fish).toBe(1)
+    expect(userStats(s, 'b', s.users[0]).weight).toBe(5)
+    expect(rules.feedBear(s, 'b', 'berry')).toBe(s) // no berries to feed
+    s = rules.feedBear(s, 'b', 'all')
+    expect(pantryOf(s.ledger, s.fed, 'b')).toEqual({ fish: 0, berries: 0 })
+    expect(userStats(s, 'b', s.users[0]).weight).toBe(10)
+    expect(rules.feedBear(s, 'b', 'all')).toBe(s) // nothing left
+    expect(userStats(rules.feedBear(s, 'a', 'berry'), 'a', s.users[0]).weight).toBe(1) // asker's berry
+  })
+
+  it('only students feed, and "feed 1" needs a whole one (fractions only go with "all")', () => {
+    let s = earnedState()
+    expect(rules.feedBear(s, 'o', 'all')).toBe(s) // owls have no bears
+    s = { ...s, ledger: [...s.ledger, { id: 'x', userId: 'b', currency: 'berry', source: 'vote', amount: 0.5, multiplier: 1, createdAt: 3 }] }
+    expect(rules.feedBear(s, 'b', 'berry')).toBe(s)
+    expect(rules.feedBear(s, 'b', 'all').fed.b).toEqual({ fish: 2, berries: 0.5 })
+  })
+
+  it('feeding is permanent: a later downvote shrinks the pantry (floor 0), never the weight', () => {
+    let s = earnedState()
+    s = rules.feedBear(s, 'b', 'all') // fed 2 fish = 10 lbs
+    s = rules.castVote(s, 'o', s.posts[1].id, -1, 3) // earned drops to 1, below the 2 fed
+    expect(pantryOf(s.ledger, s.fed, 'b').fish).toBe(0)
+    expect(userStats(s, 'b', s.users[0]).weight).toBe(10)
+    s = rules.castVote(s, 'o', s.posts[1].id, 0, 4) // vote undone: earned back to 2
+    s = rules.createReply(s, 'a', 'p1', 'more', false, 5) // a answers own question: no fish
+    expect(pantryOf(s.ledger, s.fed, 'b').fish).toBe(0)
+  })
+})
+
+describe('owl progression', () => {
+  it('moves up one level per two answers, capped at the tenth owl', () => {
+    expect(owlLevel(0, 2)).toBe(0)
+    expect(owlLevel(1, 2)).toBe(0)
+    expect(owlLevel(2, 2)).toBe(1)
+    expect(owlLevel(5, 2)).toBe(2)
+    expect(owlLevel(18, 2)).toBe(9)
+    expect(owlLevel(500, 2)).toBe(9)
+    expect(owlLevel(3, 1)).toBe(3) // answersPerOwlLevel is configurable
+  })
+
+  it('counts answers to other people\'s questions only, and not deleted ones', () => {
+    let s = rules.createPost(base(), 'a', 'question', 't', 'b', false, 0)
+    s = rules.createPost(s, 'o', 'question', 'owl asks', 'b', false, 1)
+    s = rules.createReply(s, 'o', 'p1', 'helps a', false, 2) // counts
+    s = rules.createReply(s, 'o', s.posts[1].id, 'answers self', false, 3) // does not count
+    expect(owlProgress(s, 'o')).toMatchObject({ answers: 1, level: 0, toNext: 1, maxed: false })
+    s = rules.createReply(s, 'b', s.posts[1].id, 'student answer', false, 4) // someone else's answer: not the owl's
+    s = rules.createPost(s, 'a', 'question', 't2', 'b', false, 5)
+    const t2 = s.posts[s.posts.length - 1].id
+    s = rules.createReply(s, 'o', t2, 'second', false, 6)
+    expect(owlProgress(s, 'o')).toMatchObject({ answers: 2, level: 1, toNext: 2 })
+    s = rules.deletePost(s, 'o', t2) // deleting the question hides the owl's answer too
+    expect(owlProgress(s, 'o').answers).toBe(1)
   })
 })

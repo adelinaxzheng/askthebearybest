@@ -73,6 +73,8 @@ export interface Settings {
   fishPerAnswerUpvote: number
   /** Weight (lbs) at which each next bear tier starts. Tier = count of thresholds <= weight. */
   bearTierThresholdsLbs: number[]
+  /** Answers to other people's questions that level an owl up one step. */
+  answersPerOwlLevel: number
 }
 
 /** All data for a single class. Users here are that class's roster. */
@@ -82,7 +84,14 @@ export interface State {
   votes: Vote[]
   events: GameEvent[]
   sections: Section[]
+  /** Food earned (earned minus fed is the pantry). In Supabase mode only the viewer's row is filled in. */
   ledger: LedgerEntry[]
+  /** Food each student has FED their bear so far: this is what sets weight. */
+  fed: Record<string, { fish: number; berries: number }>
+  /** False when the database hasn't been upgraded for feeding yet: weight then follows earned food. */
+  feeding: boolean
+  /** Owls' answer counts from the database (demo mode computes them from posts instead). */
+  owlAnswers?: Record<string, number>
   settings: Settings
   nextId: number
 }
@@ -118,4 +127,9 @@ export interface ClassSummary {
   tier: number
   /** Questions with no answers yet. */
   unanswered: number
+  /** Earned food not yet fed to the bear. */
+  pantryFish: number
+  pantryBerries: number
+  /** Owls: 0 (baby owl) to 9 (wise old owl). */
+  owlLevel: number
 }

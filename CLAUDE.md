@@ -21,10 +21,11 @@ npm run dev        # vite dev server (uses .env.local; unset the two VITE_ vars 
 npm run build      # tsc -b && vite build
 npm run test       # vitest (rules, selectors, auth helpers, data mapping)
 npm run lint
-supabase/tests/run_tests.sh   # rebuild a scratch local Postgres and run the SQL behavior tests
+supabase/tests/run_tests.sh      # rebuild a scratch local Postgres and run the SQL behavior tests
+supabase/tests/backfill_test.sh  # prove the feeding migration is safe on a database that already has data
 ```
 
-Applying the database: paste each file in `supabase/migrations/` in filename order, then `supabase/seed.sql`, into the Supabase SQL Editor. The owner applies SQL by hand (the app only has the publishable key), so every schema change must be a NEW numbered migration file that is safe to run on the live database; tell the owner which file to run.
+Applying the database: paste each file in `supabase/migrations/` in filename order (init, join-code, feeding, owl-levels), then `supabase/seed.sql`, into the Supabase SQL Editor. Optional demo data: `supabase/seed_demo_students.sql` (three placeholder students at different weights; needs the feeding migration). The owner applies SQL by hand (the app only has the publishable key), so every schema change must be a NEW numbered migration file that is safe to run on the live database; tell the owner which file to run.
 
 ## Repo layout
 
@@ -32,7 +33,7 @@ Applying the database: paste each file in `supabase/migrations/` in filename ord
 src/
   lib/rules.ts           # earning/voting/etc. rules as pure functions (demo mode; mirrors the SQL), unit tested
   lib/selectors.ts       # derived data: scores, stats, leaderboard
-  lib/bear.ts            # weight, tiers, multipliers
+  lib/bear.ts            # weight, tiers, multipliers, pantry, owl levels and names
   lib/auth.ts            # username/password rules and the derived email
   lib/supabase.ts        # client (null when env keys are missing -> demo mode)
   lib/supabaseData.ts    # load a class from Supabase and map rows to State
@@ -42,6 +43,7 @@ src/
   components/            # Layout (header, tabs, route guards), BearImage, VoteButtons, ...
   pages/                 # Login, Home, BoardLayout (split Feed), PostPage, NewPostPage, Leaderboard, Profile, Owl
   assets/bears/          # bear-0.png … bear-9.png (static art per tier, transparent)
+  assets/owls/           # owl-0.png … owl-9.png (one per owl level; icon fallback until present)
 supabase/migrations/     # the schema, access rules and game logic (authoritative)
 supabase/seed.sql        # the EDUC 1485 demo class and its sections
 supabase/tests/          # local Postgres stub + behavior tests (never run on Supabase)
@@ -81,7 +83,7 @@ Constants live in `course_settings` (per course), with these defaults:
 - **Sections** (like Ed categories): owls create, rename and delete per-class sections (unique names, case-insensitive). Questions, posts and announcements can optionally be tagged with one section: by the author when composing, and afterwards by the author or any owl. Deleting a section keeps its threads and just clears the tag. Sections only tag top-level threads.
 - Per-kind food rewards are expected to be tuned later, keep them in `course_settings`.
 
-**Earning**
+**Earning** (all of this fills the pantry; see Feeding below)
 - Post a question → asker +`berries_per_question` berries.
 - Upvote on a question → asker +`berries_per_question_upvote` berries; downvote → negative of that.
 - Post an answer → answerer +`fish_per_answer` fish.
@@ -100,11 +102,20 @@ Constants live in `course_settings` (per course), with these defaults:
 - Multiplier is determined at the time the ledger row is created (vote time, scoring time, post time). Compensating rows for reversed votes reuse the multiplier stored on the original row for that (post, voter) so reversals net to zero.
 - If events overlap, use the highest multiplier (not the product).
 
-**Totals and weight**
-- `fish_total = max(0, sum(fish amounts))`, `berry_total = max(0, sum(berry amounts))`, per (user, course).
-- `weight = fish_total * lbs_per_fish + berry_total * lbs_per_berry`.
+**Feeding: the pantry and the bear** (students only; owls have no bears)
+- Food earned (everything under "Earning") goes into a private **pantry**: `pantry = max(0, earned − fed)` per currency, where `earned` is the ledger sum and `fed` is `enrollments.fish_fed` / `berries_fed`.
+- A student's **weight is what they have FED**, not what they've earned: `weight = fish_fed * lbs_per_fish + berries_fed * lbs_per_berry`. Bear tier = number of thresholds ≤ weight. The leaderboard and everyone else's view use fed weight.
+- Feeding happens on the student's own Profile page: **Feed 1 fish**, **Feed 1 berry** (each needs a whole one in the pantry) and **Feed all** (everything, fractions included). Database function `feed_bear(course, 'fish'|'berry'|'all')`; it locks the enrollment row so double clicks can't spend food twice. Feeding is **permanent**: a later downvote shrinks the pantry (floor 0, new earnings first repay the shortfall) but never the weight.
+- The pantry is **private**: `bear_stats` (readable by the class) exposes only fed totals (columns still named `fish_total`/`berry_total`), and a student reads their own pantry with `my_pantry(course)`. This also decouples weight changes from posting time, which helps anonymity.
+- When the feeding migration was first applied, everything already earned was counted as fed so no weight changed.
 - Amounts are `numeric` (fractional values allowed for multipliers like 1.5).
-- Bear tier = number of thresholds ≤ weight.
+- Animation (front-end only, no library; Web Animations API in `src/components/BearCard.tsx`): the pantry drops at once, up to ten fish/berry icons fly in an arc from the pantry counters to the bear's mouth (staggered), the bear chomps, the weight counts up as the food lands, and the bear pops when it reaches a new tier. `prefers-reduced-motion` skips the flying and the bounce.
+- A count of unfed food shows on the profile tab (head icon) and on each class card on the home screen.
+
+**Owl progression** (TAs and professors)
+- Owls level up through ten owls, from Baby Owl to Wise Old Owl (names in `OWL_NAMES`, `src/lib/bear.ts`; pictures `src/assets/owls/owl-0.png` … `owl-9.png`, a plain owl icon stands in until a level's picture exists).
+- Every `answers_per_owl_level` (default **2**, a `course_settings` column) **answers to other people's questions** is one level, capped at level 9. Answers to one's own questions and deleted answers don't count (counted in `owl_answer_count`, exposed to the class through the `owl_stats` view; `my_classes()` returns `owl_level`). Anonymous answers count.
+- Shown on the owl's profile (picture, "Level N · name", progress bar and "N more answers to level up") and on their home-screen class card.
 
 **Anonymity**
 - `posts.anonymous = true` hides the author from students. Enforce in the database, not just the UI: clients read posts through the `posts_public` view, which returns `author_id` / author name as NULL unless the viewer is the author or an owl. Do not grant `select` on the base `posts` table to students.
@@ -125,7 +136,8 @@ Do not duplicate the SQL here; read the migration. Tested by `supabase/tests/beh
 - Tables: `profiles`, `courses` (with `join_code` and `owl_join_code`), `course_settings`, `enrollments` (per class role and `bear_name`), `sections`, `posts` (all kinds, `section_id`, `owl_score`, soft delete), `votes` (carries `course_id`), `events`, `fish_events` (append-only ledger).
 - **Clients only read.** RLS lets class members read their class's rows; `posts` and `fish_events` have no client access at all. Clients read posts through `posts_public` (hides an anonymous post's author from everyone but the author and owls) and totals through `bear_stats` (per-user fish/berry totals, floored at 0). The ledger is unreadable because it would reveal who wrote an anonymous question. Join codes are never readable (`courses` is column-granted to `id, name, created_at`).
 - **Every write is a `SECURITY DEFINER` function** (all with `set search_path = ''`), and direct table writes are revoked: `join_course` (code matching ignores case, spaces and hyphens: `EDUC-1485` = `educ 1485` = `EDUC1485`), `create_post`, `create_reply`, `edit_post`, `set_post_section`, `vote_step`, `set_owl_score`, `toggle_pin`, `delete_post`, `add_section`, `rename_section`, `delete_section`, `add_event`, `remove_event`, plus the reads `my_classes()` (home screen) and `username_available`. They enforce every rule in "Domain rules" above and write the ledger themselves. Errors are plain messages that the UI shows in a dismissible banner.
-- The client builds its `State` from these reads (`buildClassState`), turning `bear_stats` into one aggregate ledger entry per person per currency, so selectors and pages work unchanged. The class refetches after each action and every 10 seconds.
+- **Deploys can run ahead of the SQL.** Vercel redeploys on every push, but the owner applies migrations by hand, so the client must keep working when a newer migration is missing: `my_pantry` and `owl_stats` are loaded as optional (`loadClass`), and without them feeding is hidden (`state.feeding = false`, weight then follows earned food) and owl levels read 0. Never let a new client feature hard-fail on an unapplied migration.
+- The client builds its `State` from these reads (`buildClassState`), turning `bear_stats` (fed food) into `State.fed` and rebuilding only the viewer's own earnings (fed + pantry) as one aggregate ledger entry per currency, so selectors and pages work unchanged. The class refetches after each action and every 10 seconds.
 
 ## UI notes
 
@@ -137,7 +149,7 @@ Do not duplicate the SQL here; read the migration. Tested by `supabase/tests/beh
 - Thread page: questions list answers sorted by score then owl score, with an owl-only score selector (0–5 fish icons, hidden for owl-written answers); general posts list comments; announcements have no replies. Each answer/comment has a **Reply** link that opens an inline form and shows replies nested underneath. Vote arrows disabled on own posts; owls get pin and delete.
 - **Reply-box copy depends on who's looking:** a student on someone else's question sees "Help a classmate and feed your bear"; an owl sees "Help a student" (owls have no bear); the author of the question sees "Answer your own question" (placeholder "Add your own answer", no helper text) (general post: "Add to your post") with a "Revise question" button that edits it in place. Use "classmates"/"feed a bear" wording only for students and "students" for owls everywhere (composer hints, "Unanswered" label). Copy lives in `src/lib/postKinds.ts`.
 - **Header:** a home icon next to the "Ask the Beary Best" title is the link to the home screen (all my classes) from everywhere; there is no separate "My classes" button.
-- Profile: bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fish and berry totals, questions asked / answers given.
+- Profile: a student's bear image for the tier (`assets/bears/bear-{tier}.png`), bear name, weight, fed fish/berry totals, questions asked / answers given. On **your own** profile it also has the pantry with Feed 1 fish / Feed 1 berry / Feed all and the animation. Other people's profiles show fed weight only. An owl's profile shows their owl, level, progress and counts instead of a bear.
 - Show an active-event banner on the Feed ("2× fish until Fri 11:59pm").
 - Keep styling plain and friendly. Bear art is the 10 provided PNG sprites (skinniest to fattest).
 
@@ -149,18 +161,19 @@ Do not duplicate the SQL here; read the migration. Tested by `supabase/tests/beh
 
 ## Out of scope (do not build unless asked)
 
-Gemini grading, inactivity decay and scheduled jobs, rich text/LaTeX, owl progression, class zoo/leaderboard visuals, friend visits and quizzes, additional food types, SSO/LTI, `@brown.edu` allowlist (a signup trigger toggle may be added later).
+Gemini grading, inactivity decay and scheduled jobs (weight loss would apply to fed weight), rich text/LaTeX, class zoo visuals, friend visits and quizzes, additional food types, SSO/LTI, `@brown.edu` allowlist (a signup trigger toggle may be added later).
 
 ## Current status
 
-Done: the whole UI (home, split Feed, post view, leaderboard, profile, owl panel), the rules in TypeScript for demo mode, the Supabase schema/access rules/functions with passing SQL behavior tests, and the login + Supabase data layer (verified against a faked Supabase in a browser and with mapping unit tests). **Not yet verified against the real Supabase project**: the sandbox network policy blocked `*.supabase.co` until the owner allows it, and the SQL must be run by the owner in the SQL Editor. Next: run migration + seed, turn off "Confirm email", then test sign-up, joining EDUC1485 and each owl action for real; deploy to Vercel (set the two `VITE_` env vars there).
+Live and verified against the real Supabase project: sign-up/sign-in, joining EDUC 1485, posting, voting, owl tools, events, sections and the access rules (the check suite passed). Added since, tested locally and in the browser (demo mode) but **not yet applied to the live database**: the feeding migration (`20261203000000_feeding.sql`) and the owl-levels migration (`20261203000001_owl_levels.sql`). Until the owner runs them, the deployed site keeps working in its old way (see "Deploys can run ahead of the SQL"). Owl pictures are pending (the owner's sprite sheet needs to be uploaded as a file).
 
 ## Milestones
 
-1. Scaffold, 2. UI on demo data, 3. post types/replies/sections/split feed/leaderboard/multi-class home (all done)
-4. Supabase schema + functions + tests (done), 5. login + Supabase data layer (done)
-6. Verify against the real project, fix what the real stack reveals, deploy to Vercel
-7. Later: class creation in-app, password reset (needs real emails), realtime instead of polling, edit answers/replies, Gemini grading, inactivity decay
+1. Scaffold, UI, post types, replies, sections, split Feed, leaderboard, multi-class home (done)
+2. Supabase schema, functions, tests, login, data layer; deployed on Vercel and verified live (done)
+3. Feeding (pantry, feed buttons, animation) and owl progression (code done; SQL to apply on the live project)
+4. Owl sprite pictures (`src/assets/owls/owl-0.png` … `owl-9.png`; slice the 2x5 sprite sheet the way the bears were)
+5. Later: class creation in-app, password reset (needs real emails), realtime instead of polling, edit answers/replies, Gemini grading, inactivity decay
 
 ## Working agreements
 

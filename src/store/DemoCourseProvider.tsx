@@ -37,6 +37,10 @@ export function DemoCourseProvider({ courseId, children }: { courseId: string; c
       renameSection: (id, name) => up((s) => rules.renameSection(s, me.id, id, name)),
       removeSection: (id) => up((s) => rules.deleteSection(s, me.id, id)),
       setSection: (postId, sectionId) => up((s) => rules.setPostSection(s, me.id, postId, sectionId)),
+      feed: async (what) => {
+        updateClass(courseId, (s) => rules.feedBear(s, me.id, what))
+        return true
+      },
       error: null,
       clearError: () => {},
     }

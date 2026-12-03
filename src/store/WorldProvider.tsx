@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { createWorld } from '../lib/seed'
-import { repliesFor, userStats } from '../lib/selectors'
+import { owlLevel } from '../lib/bear'
+import { owlAnswersOf, repliesFor, userStats } from '../lib/selectors'
 import type { ClassSummary, State, World } from '../lib/types'
 import { AuthContext, DirectoryContext, type AuthStore, type Directory } from './appContext'
 import { WorldContext, type WorldStore } from './worldContext'
@@ -60,7 +61,8 @@ export function WorldProvider({ children }: { children: ReactNode }) {
       const unanswered = state.posts.filter(
         (p) => p.kind === 'question' && !p.deleted && repliesFor(state, p.id).length === 0,
       ).length
-      return [{ course, role: me.role, bearName: me.bearName, fish: st.fish, berries: st.berries, weight: st.weight, tier: st.tier, unanswered }]
+      const level = me.role === 'owl' ? owlLevel(owlAnswersOf(state, me.id), state.settings.answersPerOwlLevel) : 0
+      return [{ course, role: me.role, bearName: me.bearName, fish: st.fish, berries: st.berries, weight: st.weight, tier: st.tier, unanswered, pantryFish: st.pantry.fish, pantryBerries: st.pantry.berries, owlLevel: level }]
     })
     return { classes, loading: false, join: async (code, bearName) => store.join(code, bearName) }
   }, [store])

@@ -1,4 +1,4 @@
-import { bearTier, computeWeight, totalsFor } from './bear'
+import { bearTier, computeWeight, owlLevel, pantryOf } from './bear'
 import type { Post, State, User } from './types'
 
 export const userById = (s: State, id: string): User | undefined =>
@@ -29,8 +29,30 @@ export function authorLabel(s: State, post: Post, viewer: User): string {
   return viewer.id === post.authorId ? 'Anonymous (you)' : 'Anonymous Bear'
 }
 
+/** Answers an owl has given to other people's questions (what owl levels are earned from). */
+export function owlAnswersOf(s: State, userId: string): number {
+  if (s.owlAnswers) return s.owlAnswers[userId] ?? 0
+  return s.posts.filter((p) => {
+    if (p.kind !== 'answer' || p.deleted || p.authorId !== userId) return false
+    const q = s.posts.find((x) => x.id === p.parentId)
+    return !!q && !q.deleted && q.authorId !== userId
+  }).length
+}
+
+export function owlProgress(s: State, userId: string) {
+  const answers = owlAnswersOf(s, userId)
+  const per = Math.max(1, s.settings.answersPerOwlLevel)
+  const level = owlLevel(answers, per)
+  const maxed = level >= 9
+  return { answers, level, maxed, toNext: maxed ? 0 : per - (answers % per), intoLevel: maxed ? per : answers % per, per }
+}
+
+/**
+ * A student's stats. Weight comes from the food they have FED their bear (fish and berries here
+ * are fed totals); `pantry` is earned food they haven't fed yet.
+ */
 export function userStats(s: State, userId: string, viewer: User) {
-  const totals = totalsFor(s.ledger, userId)
+  const totals = s.fed[userId] ?? { fish: 0, berries: 0 }
   const weight = computeWeight(totals, s.settings)
   const tier = bearTier(weight, s.settings.bearTierThresholdsLbs)
   const canSeeAnon = viewer.role === 'owl' || viewer.id === userId
@@ -41,6 +63,7 @@ export function userStats(s: State, userId: string, viewer: User) {
     ...totals,
     weight,
     tier,
+    pantry: pantryOf(s.ledger, s.fed, userId),
     asked: visible.filter((p) => p.kind === 'question').length,
     answered: visible.filter((p) => p.kind === 'answer').length,
   }

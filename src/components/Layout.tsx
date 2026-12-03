@@ -1,4 +1,5 @@
 import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
+import { pantryOf } from '../lib/bear'
 import { fmt, timeLeft } from '../lib/format'
 import { CourseProvider } from '../store/CourseProvider'
 import { useStore } from '../store/useStore'
@@ -84,6 +85,9 @@ function CourseShell() {
   const now = Date.now()
   const active = state.events.filter((e) => e.startsAt <= now && now < e.endsAt)
   const { pathname } = useLocation()
+  // Food waiting in the pantry: a count on the profile tab brings people back to feed their bear.
+  const waiting = state.feeding && me.role === 'student' ? pantryOf(state.ledger, state.fed, me.id) : { fish: 0, berries: 0 }
+  const toFeed = Math.ceil(waiting.fish + waiting.berries - 1e-9)
   const tab = (active: boolean) =>
     `grid place-items-center rounded-full px-3 py-1 text-sm font-semibold ${active ? 'bg-bark text-cream' : 'text-bark hover:bg-sand'}`
   // The Feed tab covers the post list, a selected post and the composer.
@@ -101,8 +105,18 @@ function CourseShell() {
         <nav className="ml-auto flex gap-1">
           <Link to={base} aria-current={feedActive ? 'page' : undefined} className={tab(feedActive)}>Feed</Link>
           <NavLink to={`${base}/leaderboard`} className={({ isActive }) => tab(isActive)}>Leaderboard</NavLink>
-          <NavLink to={`${base}/u/${me.id}`} aria-label="My profile" title="My profile" className={({ isActive }) => tab(isActive)}>
+          <NavLink
+            to={`${base}/u/${me.id}`}
+            aria-label={toFeed > 0 ? `My profile, ${toFeed} to feed` : 'My profile'}
+            title={toFeed > 0 ? `My profile: ${toFeed} to feed your bear` : 'My profile'}
+            className={({ isActive }) => `relative ${tab(isActive)}`}
+          >
             <HeadIcon />
+            {toFeed > 0 && (
+              <span aria-hidden="true" className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-fish px-1 text-[10px] font-extrabold leading-none text-white">
+                {toFeed > 99 ? '99+' : toFeed}
+              </span>
+            )}
           </NavLink>
           {me.role === 'owl' && (
             <NavLink to={`${base}/owl`} aria-label="Owl panel" title="Owl panel: events and sections" className={({ isActive }) => tab(isActive)}>

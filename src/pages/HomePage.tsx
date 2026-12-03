@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BearImage } from '../components/BearImage'
-import { BerryIcon, FishIcon, OwlBadge } from '../components/icons'
-import { TIER_NAMES } from '../lib/bear'
+import { BerryIcon, FishIcon } from '../components/icons'
+import { OwlImage } from '../components/OwlImage'
+import { OWL_NAMES, TIER_NAMES } from '../lib/bear'
 import { fmt } from '../lib/format'
 import { useAuth } from '../store/useAuth'
 import { useDirectory } from '../store/useDirectory'
@@ -39,7 +40,7 @@ export function HomePage() {
       </div>
 
       <ul className="grid gap-4 sm:grid-cols-2">
-        {classes.map(({ course, role, bearName: bear, tier, weight, fish, berries, unanswered }) => {
+        {classes.map(({ course, role, bearName: bear, tier, weight, fish, berries, unanswered, pantryFish, pantryBerries, owlLevel }) => {
           return (
             <li key={course.id}>
               <Link
@@ -47,12 +48,12 @@ export function HomePage() {
                 className="flex h-full gap-4 rounded-2xl border border-sand bg-white p-4 shadow-sm transition hover:border-honey hover:shadow"
               >
                 <div className="grid w-28 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-sky-100 to-emerald-100">
-                  {role === 'owl' ? <OwlBadge className="h-16 w-16 text-bark" /> : <BearImage tier={tier} size={104} />}
+                  {role === 'owl' ? <OwlImage level={owlLevel} size={104} /> : <BearImage tier={tier} size={104} />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="font-extrabold text-bark">{course.name}</h2>
                   {role === 'owl' ? (
-                    <p className="mt-1 text-sm text-bark/70">You're an owl in this class.</p>
+                    <p className="mt-1 text-sm text-bark/70">Level {owlLevel + 1} · {OWL_NAMES[owlLevel]}</p>
                   ) : (
                     <>
                       <p className="mt-1 text-sm text-bark/70">
@@ -64,6 +65,11 @@ export function HomePage() {
                         <span className="flex items-center gap-1 text-river"><BerryIcon className="h-3.5 w-3.5" /> {fmt(berries)}</span>
                       </p>
                     </>
+                  )}
+                  {role === 'student' && pantryFish + pantryBerries > 0 && (
+                    <p className="mt-2 text-xs font-bold text-fish">
+                      {[pantryFish > 0 && `${fmt(pantryFish)} fish`, pantryBerries > 0 && `${fmt(pantryBerries)} ${pantryBerries === 1 ? 'berry' : 'berries'}`].filter(Boolean).join(' and ')} ready to feed
+                    </p>
                   )}
                   <p className="mt-2 text-xs text-bark/60">
                     {unanswered === 0 ? 'All questions answered' : `${unanswered} unanswered question${unanswered === 1 ? '' : 's'}`}

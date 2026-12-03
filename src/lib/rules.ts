@@ -1,4 +1,4 @@
-import { activeMultiplier } from './bear'
+import { activeMultiplier, pantryOf } from './bear'
 import type { LedgerEntry, Post, State, TopLevelKind } from './types'
 
 type NewEntry = Omit<LedgerEntry, 'id'>
@@ -293,4 +293,20 @@ export function setPostSection(s: State, userId: string, postId: string, section
   if (post.authorId !== userId && !isOwl(s, userId)) return s
   if (sectionId !== null && !s.sections.some((x) => x.id === sectionId)) return s
   return { ...s, posts: s.posts.map((p) => (p.id === postId ? { ...p, sectionId } : p)) }
+}
+
+// ---- Feeding (earned food sits in the pantry; weight is what you have fed your bear) ----
+
+export type FeedWhat = 'fish' | 'berry' | 'all'
+
+/** Feed one fish, one berry, or everything in the pantry. Feeding is permanent. */
+export function feedBear(s: State, userId: string, what: FeedWhat): State {
+  const user = s.users.find((u) => u.id === userId)
+  if (!user || user.role !== 'student') return s
+  const pantry = pantryOf(s.ledger, s.fed, userId)
+  const fish = what === 'fish' ? (pantry.fish >= 1 ? 1 : 0) : what === 'all' ? pantry.fish : 0
+  const berries = what === 'berry' ? (pantry.berries >= 1 ? 1 : 0) : what === 'all' ? pantry.berries : 0
+  if (fish <= 0 && berries <= 0) return s
+  const cur = s.fed[userId] ?? { fish: 0, berries: 0 }
+  return { ...s, fed: { ...s.fed, [userId]: { fish: cur.fish + fish, berries: cur.berries + berries } } }
 }

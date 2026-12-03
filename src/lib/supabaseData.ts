@@ -34,8 +34,11 @@ export interface SettingsRow {
   fish_per_answer: Num
   fish_per_answer_upvote: Num
   bear_tier_thresholds_lbs: number[]
+  answers_per_owl_level?: Num // absent until the owl-levels migration is applied
 }
+/** Food FED to each bear (before the feeding migration this view held earned food instead). */
 export interface StatsRow { user_id: string; fish_total: Num; berry_total: Num }
+export interface OwlStatsRow { user_id: string; answers: number }
 
 export interface ClassRows {
   enrollments: EnrollmentRow[]
@@ -45,6 +48,11 @@ export interface ClassRows {
   sections: SectionRow[]
   settings: SettingsRow
   stats: StatsRow[]
+  /** The viewer's own unfed food; null until the feeding migration has been applied. */
+  pantry: { fish: Num; berries: Num } | null
+  /** Owls' answer counts; null until the owl-levels migration has been applied. */
+  owlStats: OwlStatsRow[] | null
+  viewerId: string
 }
 
 const nameOf = (p: EnrollmentRow['profiles']) => (Array.isArray(p) ? p[0]?.display_name : p?.display_name) ?? 'Unknown'
@@ -85,10 +93,17 @@ export function buildClassState(r: ClassRows): State {
     endsAt: Date.parse(e.ends_at),
   }))
   const sections: Section[] = r.sections.map((s) => ({ id: s.id, name: s.name }))
-  const ledger: LedgerEntry[] = r.stats.flatMap((s) => [
-    { id: `fish-${s.user_id}`, userId: s.user_id, currency: 'fish' as const, source: 'seed' as const, amount: Number(s.fish_total), multiplier: 1, createdAt: 0 },
-    { id: `berry-${s.user_id}`, userId: s.user_id, currency: 'berry' as const, source: 'seed' as const, amount: Number(s.berry_total), multiplier: 1, createdAt: 0 },
-  ])
+  // Weight comes from FED food, which is public. Earned food is private: only the viewer's own
+  // earnings exist here (fed + pantry), as one aggregate entry per currency, so the pantry works.
+  const fed: State['fed'] = {}
+  for (const s of r.stats) fed[s.user_id] = { fish: Number(s.fish_total), berries: Number(s.berry_total) }
+  const mine = fed[r.viewerId] ?? { fish: 0, berries: 0 }
+  const ledger: LedgerEntry[] = r.pantry
+    ? [
+        { id: `fish-${r.viewerId}`, userId: r.viewerId, currency: 'fish', source: 'seed', amount: mine.fish + Number(r.pantry.fish), multiplier: 1, createdAt: 0 },
+        { id: `berry-${r.viewerId}`, userId: r.viewerId, currency: 'berry', source: 'seed', amount: mine.berries + Number(r.pantry.berries), multiplier: 1, createdAt: 0 },
+      ]
+    : []
   const st = r.settings
   const settings: Settings = {
     lbsPerFish: Number(st.lbs_per_fish),
@@ -98,13 +113,25 @@ export function buildClassState(r: ClassRows): State {
     fishPerAnswer: Number(st.fish_per_answer),
     fishPerAnswerUpvote: Number(st.fish_per_answer_upvote),
     bearTierThresholdsLbs: st.bear_tier_thresholds_lbs.map(Number),
+    answersPerOwlLevel: Number(st.answers_per_owl_level ?? 2),
   }
-  return { users, posts, votes, events, sections, ledger, settings, nextId: 0 }
+  const owlAnswers = r.owlStats ? Object.fromEntries(r.owlStats.map((o) => [o.user_id, o.answers])) : undefined
+  return { users, posts, votes, events, sections, ledger, fed, feeding: r.pantry !== null, owlAnswers, settings, nextId: 0 }
+}
+
+/** Optional features (feeding, owl levels) come from newer migrations: if one isn't there yet, skip it. */
+async function optional<T>(query: PromiseLike<{ data: T | null; error: { message: string } | null }>, what: string): Promise<T | null> {
+  const { data, error } = await query
+  if (error) {
+    console.warn(`${what} unavailable (has its migration been applied?): ${error.message}`)
+    return null
+  }
+  return data
 }
 
 /** Fetch everything one class needs. RLS limits each query to classes the user is in. */
-export async function loadClass(sb: SupabaseClient, courseId: string): Promise<State> {
-  const [enrollments, posts, votes, events, sections, settings, stats] = await Promise.all([
+export async function loadClass(sb: SupabaseClient, courseId: string, viewerId: string): Promise<State> {
+  const [enrollments, posts, votes, events, sections, settings, stats, pantry, owlStats] = await Promise.all([
     sb.from('enrollments').select('user_id, role, bear_name, profiles(display_name)').eq('course_id', courseId),
     sb.from('posts_public').select('*').eq('course_id', courseId).order('created_at'),
     sb.from('votes').select('post_id, voter_id, value').eq('course_id', courseId),
@@ -112,10 +139,13 @@ export async function loadClass(sb: SupabaseClient, courseId: string): Promise<S
     sb.from('sections').select('id, name').eq('course_id', courseId).order('name'),
     sb.from('course_settings').select('*').eq('course_id', courseId).single(),
     sb.from('bear_stats').select('user_id, fish_total, berry_total').eq('course_id', courseId),
+    optional(sb.rpc('my_pantry', { p_course: courseId }), 'Feeding'),
+    optional(sb.from('owl_stats').select('user_id, answers').eq('course_id', courseId), 'Owl levels'),
   ])
   for (const res of [enrollments, posts, votes, events, sections, settings, stats]) {
     if (res.error) throw new Error(res.error.message)
   }
+  const pantryRow = (pantry as { fish: Num; berries: Num }[] | null)?.[0] ?? null
   return buildClassState({
     enrollments: (enrollments.data ?? []) as unknown as EnrollmentRow[],
     posts: (posts.data ?? []) as PostRow[],
@@ -124,5 +154,9 @@ export async function loadClass(sb: SupabaseClient, courseId: string): Promise<S
     sections: (sections.data ?? []) as SectionRow[],
     settings: settings.data as SettingsRow,
     stats: (stats.data ?? []) as StatsRow[],
+    // A student with no pantry row (not enrolled yet) still counts as "feeding is available".
+    pantry: pantry === null ? null : (pantryRow ?? { fish: 0, berries: 0 }),
+    owlStats: owlStats as OwlStatsRow[] | null,
+    viewerId,
   })
 }

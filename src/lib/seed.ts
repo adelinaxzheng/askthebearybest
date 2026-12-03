@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS } from './bear'
+import { DEFAULT_SETTINGS, totalsFor } from './bear'
 import * as rules from './rules'
 import type { Course, GameEvent, Person, Role, Section, State, User, World } from './types'
 
@@ -32,7 +32,7 @@ const member = (id: string, role: Role, bearName = ''): User => ({
 })
 
 function emptyState(users: User[], events: GameEvent[], sections: Section[] = []): State {
-  return { users, posts: [], votes: [], events, sections, ledger: [], settings: DEFAULT_SETTINGS, nextId: 1 }
+  return { users, posts: [], votes: [], events, sections, ledger: [], fed: {}, feeding: true, settings: DEFAULT_SETTINGS, nextId: 1 }
 }
 
 /** Food earned "before the demo" so bears have different sizes. */
@@ -48,6 +48,21 @@ function grant(s: State, userId: string, fish: number, at: number): State {
 }
 
 const nextPostId = (s: State) => `p${s.nextId}`
+
+/**
+ * Demo food is "already fed" so bears start at their old weights, except for the pantries given
+ * here, which are left unfed so the feed buttons have something to do.
+ */
+function settle(s: State, pantry: Record<string, { fish: number; berries: number }> = {}): State {
+  const fed: State['fed'] = {}
+  for (const u of s.users) {
+    if (u.role !== 'student') continue
+    const earned = totalsFor(s.ledger, u.id)
+    const p = pantry[u.id] ?? { fish: 0, berries: 0 }
+    fed[u.id] = { fish: Math.max(0, earned.fish - p.fish), berries: Math.max(0, earned.berries - p.berries) }
+  }
+  return { ...s, fed }
+}
 
 function algorithms(now: number): State {
   let s = emptyState(
@@ -101,7 +116,20 @@ function algorithms(now: number): State {
   const g1 = nextPostId(s)
   s = rules.createPost(s, 'u-jordan', 'post', 'Study group for Thursday?', 'Thinking of meeting in the library after the review session to go over graph problems. Anyone in?', false, now - 2 * HOUR)
   s = rules.createReply(s, 'u-sam', g1, "I'm in! Bringing snacks.", false, now - HOUR)
-  return s
+
+  // A few more questions the owls answer, so the two owls sit at different levels.
+  const extra: [string, string, string, string][] = [
+    ['u-priya', 'What is amortized analysis?', 'u-riley', 'Spreading the cost of a rare expensive operation across many cheap ones, like resizing a dynamic array.'],
+    ['u-jordan', 'BFS or DFS for shortest paths?', 'u-riley', 'BFS on unweighted graphs: it reaches nodes in order of distance.'],
+    ['u-sam', 'Why does quicksort degrade to O(n^2)?', 'u-okafor', 'Bad pivots keep producing one huge and one empty partition, e.g. an already sorted array with a first-element pivot.'],
+  ]
+  extra.forEach(([asker, title, owl, answer], i) => {
+    const qid = nextPostId(s)
+    s = rules.createPost(s, asker, 'question', title, 'Could someone explain?', false, now - (30 + i) * HOUR, 's-lectures')
+    s = rules.createReply(s, owl, qid, answer, false, now - (29 + i) * HOUR)
+  })
+  s = rules.createReply(s, 'u-riley', q2, 'Also: a queue is how you model anything first-come, first-served.', false, now - 17 * HOUR)
+  return settle(s, { 'u-maya': { fish: 4, berries: 2 } })
 }
 
 function softwareEng(now: number): State {
@@ -124,7 +152,7 @@ function softwareEng(now: number): State {
   s = rules.createPost(s, 'u-alex', 'question', 'How should a 4-person team split work?', 'We keep stepping on each other in the same files. Split by feature or by layer?', false, now - 9 * HOUR, 's-tooling')
   s = rules.createReply(s, 'u-maya', q, 'Split by feature (vertical slices) and agree on interfaces up front. Layers force everyone to wait on each other.', false, now - 8 * HOUR)
   s = rules.castVote(s, 'u-jordan', q, 1, now - 7 * HOUR)
-  return s
+  return settle(s, { 'u-maya': { fish: 2, berries: 0 } })
 }
 
 function appliedMath(now: number): State {
@@ -132,7 +160,7 @@ function appliedMath(now: number): State {
   s = grant(s, 'u-priya', 8, now - 10 * DAY)
   s = rules.createPost(s, 'u-lin', 'announcement', 'Welcome to APMA 0350', 'Problem set 1 is out. Use this board to ask each other questions before office hours.', false, now - 2 * DAY, 's-psets')
   s = rules.createPost(s, 'u-priya', 'question', 'Does a series that converges absolutely always converge?', 'I keep mixing up absolute and conditional convergence.', false, now - 5 * HOUR, 's-psets')
-  return s
+  return settle(s)
 }
 
 /** Demo world built through the same rules the app uses. */

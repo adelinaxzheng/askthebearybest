@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fishPerAnswer: 1,
   fishPerAnswerUpvote: 1,
   bearTierThresholdsLbs: [20, 40, 70, 100, 150, 200, 300, 450, 600],
+  answersPerOwlLevel: 2,
 }
 
 export const TIER_NAMES = [
@@ -23,13 +24,33 @@ export const TIER_NAMES = [
   'Fat Bear Champion',
 ]
 
+/** Owl progression: ten owls, from a baby owl to a wise old one. */
+export const OWL_NAMES = [
+  'Baby Owl',
+  'Fluffy Owlet',
+  'Fledgling',
+  'Young Owl',
+  'Watchful Owl',
+  'Keen Owl',
+  'Sharp-Eyed Owl',
+  'Scholar Owl',
+  'Elder Owl',
+  'Wise Old Owl',
+]
+export const OWL_MAX_LEVEL = OWL_NAMES.length - 1
+
+/** Every `perLevel` answers to other people's questions moves an owl up one level. */
+export function owlLevel(answers: number, perLevel: number): number {
+  return Math.min(OWL_MAX_LEVEL, Math.floor(answers / Math.max(1, perLevel)))
+}
+
 export interface Totals {
   fish: number
   berries: number
 }
 
-/** Per-user totals from the ledger. Each currency floors at 0. */
-export function totalsFor(ledger: LedgerEntry[], userId: string): Totals {
+/** Raw per-user sums from the ledger (can be negative after downvotes). */
+export function sumLedger(ledger: LedgerEntry[], userId: string): Totals {
   let fish = 0
   let berries = 0
   for (const e of ledger) {
@@ -37,7 +58,23 @@ export function totalsFor(ledger: LedgerEntry[], userId: string): Totals {
     if (e.currency === 'fish') fish += e.amount
     else berries += e.amount
   }
-  return { fish: Math.max(0, fish), berries: Math.max(0, berries) }
+  return { fish, berries }
+}
+
+/**
+ * The pantry: food earned and not yet fed to the bear. It never goes below zero; if downvotes
+ * push earnings under what was already fed, new earnings first make up the difference.
+ */
+export function pantryOf(ledger: LedgerEntry[], fed: Record<string, Totals>, userId: string): Totals {
+  const earned = sumLedger(ledger, userId)
+  const f = fed[userId] ?? { fish: 0, berries: 0 }
+  return { fish: Math.max(0, earned.fish - f.fish), berries: Math.max(0, earned.berries - f.berries) }
+}
+
+/** Per-user earned totals from the ledger. Each currency floors at 0. */
+export function totalsFor(ledger: LedgerEntry[], userId: string): Totals {
+  const t = sumLedger(ledger, userId)
+  return { fish: Math.max(0, t.fish), berries: Math.max(0, t.berries) }
 }
 
 export function computeWeight(totals: Totals, s: Settings): number {

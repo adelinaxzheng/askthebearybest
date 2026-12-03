@@ -22,8 +22,8 @@ export function SupabaseCourseProvider({ courseId, children }: { courseId: strin
 
   const course = classes.find((c) => c.course.id === courseId)?.course
   const query = useQuery({
-    queryKey: ['course', courseId],
-    queryFn: () => loadClass(sb, courseId),
+    queryKey: ['course', courseId, person?.id],
+    queryFn: () => loadClass(sb, courseId, person?.id ?? ''),
     refetchInterval: 10_000,
   })
   const state = query.data
@@ -69,6 +69,7 @@ export function SupabaseCourseProvider({ courseId, children }: { courseId: strin
       renameSection: (sectionId, name) => void call('rename_section', { p_section: sectionId, p_name: name }),
       removeSection: (sectionId) => void call('delete_section', { p_section: sectionId }),
       setSection: (postId, sectionId) => void call('set_post_section', { p_post: postId, p_section: sectionId }),
+      feed: async (what) => (await call('feed_bear', { p_course: courseId, p_what: what })).ok,
       error,
       clearError: () => setError(null),
     }

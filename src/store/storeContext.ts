@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { FeedWhat } from '../lib/rules'
 import type { Course, State, TopLevelKind, User } from '../lib/types'
 
 /** Store scoped to ONE class (`state` is that class's data, `me` is my membership in it). */
@@ -18,6 +19,8 @@ export interface Store {
   remove: (postId: string) => void
   addEvent: (name: string, multiplier: number, hours: number) => void
   removeEvent: (eventId: string) => void
+  /** Feed my bear one fish, one berry, or everything in the pantry. Resolves true if it worked. */
+  feed: (what: FeedWhat) => Promise<boolean>
   /** The last error from a failed action (shown in a dismissible banner). */
   error: string | null
   clearError: () => void

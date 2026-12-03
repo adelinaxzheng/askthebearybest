@@ -7,7 +7,8 @@ A class discussion board (like Ed Stem) where answering classmates' questions fe
 - **Students** each get a **bear**. Answering questions and earning upvotes earns **fish**; asking questions earns **berries**. More food → fatter bear.
 - **Owls** (TAs and professors) moderate, endorse answers with a base score, and run bonus events.
 - **Every class has its own bear.** Someone in four classes has four bears with separate names and weights, and can be a student in one class and an owl in another.
-- Weight is derived directly from food: `weight = fish × LBS_PER_FISH + berries × LBS_PER_BERRY` (defaults 5 lbs and 1 lb, configurable per course).
+- Food you earn goes into a private **pantry**; your bear's weight is the food you have **fed** it. Feed from your profile (feed 1 fish, 1 berry, or all) and watch the food fly to the bear.
+- Weight is derived from fed food: `weight = fish × LBS_PER_FISH + berries × LBS_PER_BERRY` (defaults 5 lbs and 1 lb, configurable per course).
 
 ## Roles
 
@@ -15,6 +16,10 @@ A class discussion board (like Ed Stem) where answering classmates' questions fe
 |---|---|
 | Student | Ask questions, write posts and comments, answer, vote (not on own posts), post anonymously, view profiles |
 | Owl | Everything above, plus: post announcements, score students' answers (not other owls' answers), delete/pin posts, give answers a 0–5 base score, create bonus events, see anonymous authors |
+
+## Owls level up
+
+TAs and professors have no bear, but they progress too: every **2 answers** to other people's questions moves an owl up a level, through ten owls from a Baby Owl to a Wise Old Owl. The owl, its level and its progress show on their profile and class card.
 
 ## Post types
 
@@ -53,7 +58,7 @@ Static art, 10 tiers from Hungry Cub to Fat Bear Champion (default thresholds in
 3. **Feed** (split view, like Ed): the post list on the left with search and filters (type, section, unanswered, sort); the selected post, or the new-post composer, on the right.
 4. **Post view** (right pane): answers (questions) or comments (posts), nested replies, voting, owl score badges, owl delete/pin.
 5. **Leaderboard**: every student in the class ranked by bear weight, showing student name, bear name and weight (owls aren't ranked; your row is highlighted).
-6. **Profile** (head icon): the user's bear, weight, fish and berries, and counts of questions asked and answers given (anonymous posts excluded from public counts).
+6. **Profile** (head icon): the user's bear and weight, what they've fed it, and counts of questions asked and answers given (anonymous posts excluded from public counts). On your own profile: your pantry and the feed buttons. Owls see their owl and level. A small count on the head icon shows how much food is waiting.
 7. **Owl panel** (gear icon, owls only): create and manage bonus events and sections.
 
 ## How it works

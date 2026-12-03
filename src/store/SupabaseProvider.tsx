@@ -16,6 +16,10 @@ interface ClassRow {
   weight_lbs: number | string
   tier: number
   unanswered: number
+  // present once the feeding / owl-levels migrations have been applied
+  pantry_fish?: number | string
+  pantry_berries?: number | string
+  owl_level?: number
 }
 
 const friendly = (message: string) => {
@@ -101,6 +105,9 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
         weight: Number(r.weight_lbs),
         tier: r.tier,
         unanswered: r.unanswered,
+        pantryFish: Number(r.pantry_fish ?? 0),
+        pantryBerries: Number(r.pantry_berries ?? 0),
+        owlLevel: r.owl_level ?? 0,
       }))
     },
   })

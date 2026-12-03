@@ -308,6 +308,105 @@ begin
   perform t.as_user(mallory);
   select count(*) into n from public.votes; assert n = 0, 'an outsider reads no votes';
 
+  ---------------------------------------------------------------- feeding: the pantry and the bear
+  perform t.reset();
+  declare
+    e_fish numeric := t.fish(sam); e_berry numeric := t.berries(sam); e_maya numeric := t.fish(maya);
+    pf numeric; pb numeric; fed_f numeric; fed_b numeric; w numeric;
+  begin
+    assert e_fish > 2 and e_berry >= 1, 'setup: sam has food to feed';
+    -- nothing has been fed yet: every bear weighs 0 and the pantry equals what was earned
+    perform t.as_user(sam);
+    select fish, berries into pf, pb from public.my_pantry(cid);
+    assert pf = e_fish and pb = e_berry, 'the pantry holds what was earned';
+    select weight_lbs into w from public.my_classes(); assert w = 0, 'weight is 0 until the bear is fed';
+    assert (select fish_total from public.bear_stats where user_id = sam) = 0, 'public stats show fed food, not earned';
+    -- everyone can only see and spend their own pantry
+    perform t.as_user(maya);
+    select fish into pf from public.my_pantry(cid);
+    assert pf = greatest(0, e_maya), 'my_pantry only returns my own pantry';
+    perform t.fails(format($q$select * from public.feed_bear(%L, 'banana')$q$, cid), 'fish, berry or all');
+    perform t.fails('update public.enrollments set fish_fed = 999', 'permission denied');
+    perform t.as_user(riley);
+    perform t.fails(format($q$select * from public.feed_bear(%L, 'all')$q$, cid), 'Only students');
+    perform t.as_user(mallory);
+    perform t.fails(format($q$select * from public.feed_bear(%L, 'all')$q$, cid), 'not in that class');
+
+    -- feed one fish, one berry, then everything
+    perform t.as_user(sam);
+    select * into fed_f, fed_b from public.feed_bear(cid, 'fish');  assert fed_f = 1 and fed_b = 0, 'feed 1 fish';
+    select * into fed_f, fed_b from public.feed_bear(cid, 'berry'); assert fed_f = 0 and fed_b = 1, 'feed 1 berry';
+    select fish, berries into pf, pb from public.my_pantry(cid);
+    assert pf = e_fish - 1 and pb = e_berry - 1, 'the pantry shrinks by what was fed';
+    select weight_lbs into w from public.my_classes(); assert w = 6, 'weight is fed fish x5 + fed berries x1';
+    perform t.as_user(maya);
+    assert (select fish_total from public.bear_stats where user_id = sam) = 1, 'classmates see fed totals';
+    perform t.as_user(sam);
+    select * into fed_f, fed_b from public.feed_bear(cid, 'all');
+    assert fed_f = e_fish - 1 and fed_b = e_berry - 1, 'feed all feeds the rest';
+    select fish, berries into pf, pb from public.my_pantry(cid); assert pf = 0 and pb = 0, 'the pantry is empty';
+    select weight_lbs into w from public.my_classes(); assert w = e_fish * 5 + e_berry, 'the bear now weighs everything earned';
+    perform t.fails(format($q$select * from public.feed_bear(%L, 'fish')$q$, cid), 'at least 1 fish');
+    perform t.fails(format($q$select * from public.feed_bear(%L, 'berry')$q$, cid), 'at least 1 berry');
+    perform t.fails(format($q$select * from public.feed_bear(%L, 'all')$q$, cid), 'pantry is empty');
+
+    -- feeding is permanent: a later downvote shrinks the pantry (floor 0) but never the weight
+    perform t.as_user(riley); perform public.vote_step(a_sam2, -1);
+    perform t.as_user(sam);
+    select fish into pf from public.my_pantry(cid); assert pf = 0, 'a downvote after feeding leaves the pantry at 0';
+    select weight_lbs into w from public.my_classes(); assert w = e_fish * 5 + e_berry, 'and the bear keeps its weight';
+    -- new earnings first make up the shortfall, so only the second upvote reaches the pantry
+    perform t.as_user(maya); perform public.vote_step(a_sam2, 1);
+    perform t.as_user(sam);
+    select fish into pf from public.my_pantry(cid); assert pf = 0, 'the shortfall is repaid first';
+    perform t.as_user(lin); perform public.vote_step(a_sam2, 1);
+    perform t.as_user(sam);
+    select fish into pf from public.my_pantry(cid); assert pf = 1, 'then new earnings reach the pantry';
+  end;
+  perform t.reset();
+
+  ---------------------------------------------------------------- owl progression
+  perform t.reset();
+  declare lvl int; ans int; own uuid; extra uuid;
+  begin
+    -- lin answered alex's question q2 earlier (a_lin). Answers to other people's questions count.
+    perform t.as_user(maya);
+    select answers into ans from public.owl_stats where user_id = lin; assert ans = 1, 'owl_stats counts lin''s one answer';
+    select count(*) into n from public.owl_stats; assert n = 2, 'owl_stats lists the class''s owls only';
+    perform t.as_user(lin);
+    select owl_level into lvl from public.my_classes(); assert lvl = 0, 'one answer is still a baby owl';
+    perform public.create_reply(q3, 'lin answers sam', false);
+    select owl_level into lvl from public.my_classes(); assert lvl = 1, 'two answers level an owl up';
+    -- answering your own question does not count
+    own := public.create_post(cid, 'question', 'Lin asks', 'body', false, null);
+    perform public.create_reply(own, 'lin answers lin', false);
+    select answers into ans from public.owl_stats where user_id = lin; assert ans = 2, 'self-answers do not count';
+    -- four more answers -> 6 answers -> level 3; the level stops at 9
+    perform t.as_user(maya);
+    for i in 1..4 loop
+      extra := public.create_post(cid, 'question', 'filler ' || i, 'b', false, null);
+      perform t.as_user(lin); perform public.create_reply(extra, 'lin answer ' || i, false); perform t.as_user(maya);
+    end loop;
+    perform t.as_user(lin);
+    select owl_level into lvl from public.my_classes(); assert lvl = 3, 'six answers = level 3';
+    perform t.reset();
+    update public.course_settings set answers_per_owl_level = 1 where course_id = cid;
+    perform t.as_user(lin);
+    select owl_level into lvl from public.my_classes(); assert lvl = 6, 'the answers-per-level setting is respected';
+    perform t.reset();
+    update public.course_settings set answers_per_owl_level = 2 where course_id = cid;
+    -- deleted answers stop counting
+    perform t.as_user(riley); perform public.delete_post(a_lin);
+    perform t.as_user(maya);
+    select answers into ans from public.owl_stats where user_id = lin; assert ans = 5, 'a deleted answer is no longer counted';
+    -- students have level 0 and cannot see other people's rows through owl_stats
+    perform t.as_user(maya);
+    select owl_level into lvl from public.my_classes(); assert lvl = 0, 'students are never levelled';
+    perform t.as_user(mallory);
+    select count(*) into n from public.owl_stats; assert n = 0, 'outsiders see no owl stats';
+  end;
+  perform t.reset();
+
   -- deleting a thread hides its whole tree but keeps the food
   perform t.reset();
   declare before_fish numeric := t.fish(sam); begin

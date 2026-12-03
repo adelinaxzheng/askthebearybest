@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bearTier, computeWeight, totalsFor } from './bear'
-import { leaderboard, postScore, userStats } from './selectors'
+import { bearTier, computeWeight, owlLevel, pantryOf } from './bear'
+import { leaderboard, owlProgress, postScore, userStats } from './selectors'
 import { buildClassState, type ClassRows } from './supabaseData'
 
 const rows: ClassRows = {
@@ -21,10 +21,14 @@ const rows: ClassRows = {
     fish_per_answer: 1, fish_per_answer_upvote: 1, bear_tier_thresholds_lbs: [20, 40, 70],
   },
   stats: [
+    // FED food (public): this is what sets weight
     { user_id: 'maya', fish_total: 0, berry_total: '3' },
     { user_id: 'sam', fish_total: '12.5', berry_total: 0 },
     { user_id: 'riley', fish_total: 0, berry_total: 0 },
   ],
+  pantry: { fish: '4', berries: 1 },
+  owlStats: [{ user_id: 'riley', answers: 5 }],
+  viewerId: 'maya',
 }
 
 describe('buildClassState', () => {
@@ -46,7 +50,7 @@ describe('buildClassState', () => {
     expect(postScore(s, s.posts[1])).toBe(1)
     const sam = userStats(s, 'sam', maya)
     expect(sam.fish).toBe(12.5)
-    expect(sam.weight).toBe(computeWeight(totalsFor(s.ledger, 'sam'), s.settings))
+    expect(sam.weight).toBe(computeWeight({ fish: 12.5, berries: 0 }, s.settings))
     expect(sam.tier).toBe(bearTier(62.5, s.settings.bearTierThresholdsLbs))
     expect(leaderboard(s, maya).map((r) => [r.name, r.rank, r.weight])).toEqual([['Sam', 1, 62.5], ['Maya', 2, 3]])
   })
@@ -54,5 +58,26 @@ describe('buildClassState', () => {
   it('does not count other people\'s anonymous posts on public profiles', () => {
     expect(userStats(s, 'sam', maya).answered).toBe(1)
     expect(userStats(s, 'maya', s.users[1]).asked).toBe(0) // author hidden, so not attributed to anyone
+  })
+
+  it('weight is fed food; the viewer\'s own pantry is rebuilt from the database, other people\'s stays private', () => {
+    expect(s.feeding).toBe(true)
+    expect(s.fed.maya).toEqual({ fish: 0, berries: 3 })
+    expect(pantryOf(s.ledger, s.fed, 'maya')).toEqual({ fish: 4, berries: 1 })
+    expect(pantryOf(s.ledger, s.fed, 'sam')).toEqual({ fish: 0, berries: 0 }) // not exposed
+    expect(userStats(s, 'maya', maya).weight).toBe(3) // 3 berries fed; the pantry adds nothing yet
+  })
+
+  it('reads owl answer counts from the database and settings default sensibly', () => {
+    expect(owlProgress(s, 'riley')).toMatchObject({ answers: 5, level: owlLevel(5, 2), toNext: 1 })
+    expect(s.settings.answersPerOwlLevel).toBe(2) // column absent before the migration
+  })
+
+  it('stays usable before the feeding and owl migrations are applied', () => {
+    const old = buildClassState({ ...rows, pantry: null, owlStats: null })
+    expect(old.feeding).toBe(false)
+    expect(old.ledger).toEqual([])
+    expect(userStats(old, 'sam', maya).weight).toBe(62.5) // the view still holds earned food then
+    expect(old.owlAnswers).toBeUndefined()
   })
 })
