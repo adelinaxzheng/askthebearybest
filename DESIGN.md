@@ -17,6 +17,10 @@ A class discussion board (like Ed Stem) where answering classmates' questions fe
 | Student | Ask questions, write posts and comments, answer, vote (not on own posts), post anonymously, view profiles |
 | Owl | Everything above, plus: post announcements, score students' answers (not other owls' answers), delete/pin posts, give answers a 0–5 base score, create bonus events, see anonymous authors |
 
+## Bears next to names
+
+Every name on the feed and on posts has the author's bear beside it, drawn at that author's weight class (a TA or professor shows their owl). Anonymous posts get a plain grey bear so nothing is given away.
+
 ## Owls level up
 
 TAs and professors have no bear, but they progress too: every **2 answers** to other people's questions moves an owl up a level, through ten owls from a Baby Owl to a Wise Old Owl. The owl, its level and its progress show on their profile and class card.

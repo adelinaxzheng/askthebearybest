@@ -69,6 +69,33 @@ export function userStats(s: State, userId: string, viewer: User) {
   }
 }
 
+/** A student's bear size (tier) from the food they have FED it. Cheap enough to call once per feed row. */
+export function bearTierOf(s: State, userId: string): number {
+  const fed = s.fed[userId] ?? { fish: 0, berries: 0 }
+  return bearTier(computeWeight(fed, s.settings), s.settings.bearTierThresholdsLbs)
+}
+
+export type AuthorBadge =
+  | { kind: 'bear'; tier: number }
+  | { kind: 'owl'; level: number }
+  | { kind: 'hidden' } // someone else's anonymous post: a plain grey bear that says nothing
+  | null
+
+/**
+ * The little picture shown next to an author's name: their bear (sized by weight class) for a
+ * student, their owl for a TA or professor. On someone else's anonymous post it is a plain grey
+ * bear instead, because the real one's size would give the author away. Authors see their own
+ * picture on their own anonymous posts, and so do owls (who see every name).
+ */
+export function authorBadge(s: State, post: Post, viewer: User): AuthorBadge {
+  if (post.anonymous && viewer.role !== 'owl' && viewer.id !== post.authorId) return { kind: 'hidden' }
+  const author = userById(s, post.authorId)
+  if (!author) return null
+  return author.role === 'owl'
+    ? { kind: 'owl', level: owlLevel(owlAnswersOf(s, author.id), s.settings.answersPerOwlLevel) }
+    : { kind: 'bear', tier: bearTierOf(s, author.id) }
+}
+
 export interface LeaderboardRow {
   userId: string
   name: string

@@ -4,6 +4,7 @@ import { FishIcon } from '../components/icons'
 import { VoteButtons } from '../components/VoteButtons'
 import { timeAgo } from '../lib/format'
 import { earnedForPosting } from '../lib/bear'
+import { AuthorTag } from '../components/AuthorTag'
 import { useFoodPop } from '../components/useFoodPop'
 import { KIND_BADGE, KIND_LABEL, replyPrompt } from '../lib/postKinds'
 import { authorLabel, postScore, repliesFor, sectionName, userById } from '../lib/selectors'
@@ -119,7 +120,7 @@ function ThreadItem({ post }: { post: Post }) {
           <p className="whitespace-pre-wrap">{post.body}</p>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-bark/60">
             <span>
-              {authorLabel(state, post, me)}
+              <AuthorTag post={post} size={32} />
               {authorIsOwl ? ' · Owl' : ''} · {timeAgo(post.createdAt)}
             </span>
             {post.kind === 'answer' && <OwlScore post={post} />}
@@ -136,7 +137,7 @@ function ThreadItem({ post }: { post: Post }) {
               <p className="whitespace-pre-wrap">{r.body}</p>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-bark/60">
                 <span>
-                  {authorLabel(state, r, me)}
+                  <AuthorTag post={r} size={26} />
                   {userById(state, r.authorId)?.role === 'owl' && !r.anonymous ? ' · Owl' : ''} · {timeAgo(r.createdAt)}
                 </span>
                 {replyButton(authorLabel(state, r, me))}
@@ -252,7 +253,7 @@ function PostDetail({ postId }: { postId: string }) {
           )}
           <p className="mt-3 flex flex-wrap items-center gap-x-3 text-xs text-bark/60">
             <span>
-              {authorLabel(state, q, me)} · {timeAgo(q.createdAt)}
+              <AuthorTag post={q} size={36} /> · {timeAgo(q.createdAt)}
               {q.editedAt ? ' · edited' : ''}
             </span>
             {ownThread && !editing && (

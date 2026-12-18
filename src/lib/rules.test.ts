@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, activeMultiplier, bearTier, earnedForPosting, owlLevel, pantryOf, totalsFor } from './bear'
 import * as rules from './rules'
-import { leaderboard, owlProgress, postScore, userStats } from './selectors'
+import { authorBadge, bearTierOf, leaderboard, owlProgress, postScore, userStats } from './selectors'
 import type { State } from './types'
 
 const base = (): State => ({
@@ -352,5 +352,41 @@ describe('earnedForPosting (the "+1 berry" pop)', () => {
     // and the rules agree
     const asked = rules.createPost(s, 'a', 'question', 't', 'b', false, 15)
     expect(totalsFor(asked.ledger, 'a').berries).toBe(earnedForPosting(s, 'question', 15).berries)
+  })
+})
+
+describe('author badges (bear or owl next to a name)', () => {
+  const users = [
+    { id: 'a', name: 'A', bearName: 'a', role: 'student' as const },
+    { id: 'b', name: 'B', bearName: 'b', role: 'student' as const },
+    { id: 'o', name: 'O', bearName: '', role: 'owl' as const },
+  ]
+  const world = () => {
+    let s: State = { ...base(), users, fed: { a: { fish: 20, berries: 0 }, b: { fish: 0, berries: 0 } } } // a: 100 lbs, b: 0
+    s = rules.createPost(s, 'a', 'question', 'public', '', false, 0)
+    s = rules.createPost(s, 'a', 'question', 'secret', '', true, 1)
+    s = rules.createPost(s, 'o', 'post', 'owl post', '', false, 2)
+    return s
+  }
+
+  it('a bear follows the student\'s FED weight', () => {
+    const s = world()
+    expect(bearTierOf(s, 'a')).toBe(bearTier(100, DEFAULT_SETTINGS.bearTierThresholdsLbs))
+    expect(bearTierOf(s, 'b')).toBe(0)
+    expect(authorBadge(s, s.posts[0], users[1])).toEqual({ kind: 'bear', tier: bearTierOf(s, 'a') })
+  })
+
+  it('owls get their owl, at their level', () => {
+    const s = world()
+    expect(authorBadge(s, s.posts[2], users[1])).toEqual({ kind: 'owl', level: 0 })
+  })
+
+  it('on someone else\'s anonymous post it is a plain grey bear that gives nothing away', () => {
+    const s = world()
+    expect(authorBadge(s, s.posts[1], users[1])).toEqual({ kind: 'hidden' }) // another student
+    expect(authorBadge(s, { ...s.posts[1], authorId: '' }, users[1])).toEqual({ kind: 'hidden' }) // how the database sends it
+    expect(authorBadge(s, s.posts[1], users[0])).toEqual({ kind: 'bear', tier: bearTierOf(s, 'a') }) // the author sees their own
+    expect(authorBadge(s, s.posts[1], users[2])).toEqual({ kind: 'bear', tier: bearTierOf(s, 'a') }) // an owl sees every name
+    expect(authorBadge(s, { ...s.posts[0], authorId: '' }, users[1])).toBeNull() // an unknown author on a public post
   })
 })

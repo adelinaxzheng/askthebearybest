@@ -7,11 +7,11 @@ const sprites = import.meta.glob('../assets/bears/bear-*.png', {
 
 const spriteFor = (tier: number) => sprites[`../assets/bears/bear-${tier}.png`]
 
-export function BearImage({ tier, size = 120, className = '' }: { tier: number; size?: number; className?: string }) {
+export function BearImage({ tier, size = 120, className = '', alt }: { tier: number; size?: number; className?: string; alt?: string }) {
   return (
     <img
       src={spriteFor(tier)}
-      alt={TIER_NAMES[tier] ?? 'Bear'}
+      alt={alt ?? TIER_NAMES[tier] ?? 'Bear'}
       width={size}
       height={(size * 150) / 160}
       className={`select-none ${className}`}

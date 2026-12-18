@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { timeAgo } from '../lib/format'
 import { KIND_BADGE, KIND_LABEL } from '../lib/postKinds'
-import { authorLabel, postScore, repliesFor, sectionName } from '../lib/selectors'
+import { postScore, repliesFor, sectionName } from '../lib/selectors'
 import type { TopLevelKind } from '../lib/types'
+import { AuthorTag } from '../components/AuthorTag'
 import { useStore } from '../store/useStore'
 
 type TypeFilter = 'all' | TopLevelKind
@@ -19,7 +20,7 @@ const TYPES: { key: TypeFilter; label: string }[] = [
  * (or the composer) on the right. On phones only one pane shows at a time.
  */
 export function BoardLayout() {
-  const { state, me, base } = useStore()
+  const { state, base } = useStore()
   const { pathname } = useLocation()
   const detailOpen = pathname.replace(/\/$/, '') !== base
 
@@ -152,7 +153,10 @@ export function BoardLayout() {
                   <p className="mt-1 line-clamp-1 font-bold text-bark">{t.title}</p>
                   {t.body && <p className="line-clamp-1 text-xs text-bark-dark/70">{t.body}</p>}
                   <p className="mt-1 flex items-center gap-2 text-[11px] text-bark/60">
-                    <span className="truncate">{authorLabel(state, t, me)} · {timeAgo(t.createdAt)}</span>
+                    <span className="flex min-w-0 items-center gap-1">
+                      <AuthorTag post={t} size={34} />
+                      <span className="whitespace-nowrap">· {timeAgo(t.createdAt)}</span>
+                    </span>
                     {!announcement && <span className="ml-auto whitespace-nowrap">▲ {postScore(state, t)}</span>}
                     {t.kind === 'question' && (
                       <span className={`whitespace-nowrap font-semibold ${needsAnswer ? 'text-fish' : ''}`}>
